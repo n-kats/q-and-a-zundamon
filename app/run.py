@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from copy import deepcopy
 import os
 
 import uvicorn
@@ -19,11 +20,8 @@ def main() -> None:
     settings = load_settings()
     log_level = os.environ.get("APP_LOG_LEVEL", "warning")
     access_log_enabled = _env_bool("APP_ACCESS_LOG", default=True)
-    log_config = dict(LOGGING_CONFIG)
-    log_config["loggers"] = dict(LOGGING_CONFIG.get("loggers", {}))
-    log_config["loggers"]["uvicorn.error"] = dict(LOGGING_CONFIG["loggers"]["uvicorn.error"])
+    log_config = deepcopy(LOGGING_CONFIG)
     log_config["loggers"]["uvicorn.error"]["level"] = log_level.upper()
-    log_config["loggers"]["uvicorn.access"] = dict(LOGGING_CONFIG["loggers"]["uvicorn.access"])
     log_config["loggers"]["uvicorn.access"]["level"] = "INFO" if access_log_enabled else "WARNING"
 
     uvicorn.run(

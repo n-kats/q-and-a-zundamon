@@ -1,0 +1,199 @@
+{% extends "base.html" %}
+{% block content %}
+  <div class="card" style="display:flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap;">
+    <div>
+      <div class="mono" style="font-size: 14px; font-weight: 700;">{{ session_id }}</div>
+      {% if is_new %}
+        <div class="muted" style="margin-top: 2px;">シーン追加</div>
+      {% else %}
+        <div class="muted" style="margin-top: 2px;">シーン編集: <span class="mono">{{ scene.id }}</span></div>
+      {% endif %}
+    </div>
+    <div style="display:flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+      <a class="btn" href="/">sessions</a>
+      <a class="btn" href="/sessions/{{ session_id }}/scenes?rev={{ rev }}">シーン一覧</a>
+      <a class="btn" href="/sessions/{{ session_id }}?rev={{ rev }}">セッション</a>
+    </div>
+  </div>
+
+  <div id="status" class="card" style="display:none; padding: 10px; margin: 10px 0;"></div>
+
+  <div class="card">
+    <h2 style="margin-top:0;">保存</h2>
+    <p class="muted" style="margin-top:0;">編集内容は新しいrevisionとして保存できます（上書きも可）。</p>
+    <div style="display:flex; gap: 8px; flex-wrap: wrap;">
+      <button class="btn primary" type="button" data-save-mode="new">新しいrevisionとして保存</button>
+      <button class="btn" type="button" data-save-mode="update">このrevisionを上書き</button>
+      <a class="btn" href="/sessions/{{ session_id }}/scenes?rev={{ rev }}">← シーン一覧へ戻る</a>
+    </div>
+    {% if not is_new %}
+      <div style="display:flex; gap: 8px; flex-wrap: wrap; margin-top: 10px;">
+        <form action="/sessions/{{ session_id }}/scenes/{{ scene.id }}/toggle?rev={{ rev }}" method="post" style="display:inline;">
+          <button class="btn" type="submit">{% if scene.enabled %}無効化{% else %}有効化{% endif %}</button>
+        </form>
+        <form action="/sessions/{{ session_id }}/scenes/{{ scene.id }}/move?rev={{ rev }}" method="post" style="display:inline;">
+          <input type="hidden" name="direction" value="up" />
+          <button class="btn" type="submit">一つ上へ</button>
+        </form>
+        <form action="/sessions/{{ session_id }}/scenes/{{ scene.id }}/move?rev={{ rev }}" method="post" style="display:inline;">
+          <input type="hidden" name="direction" value="down" />
+          <button class="btn" type="submit">一つ下へ</button>
+        </form>
+        <a class="btn" href="/sessions/{{ session_id }}/scenes/new?rev={{ rev }}&before={{ scene.id }}">前にシーンを追加</a>
+        <a class="btn" href="/sessions/{{ session_id }}/scenes/new?rev={{ rev }}&after={{ scene.id }}">後にシーンを追加</a>
+        <form action="/sessions/{{ session_id }}/scenes/{{ scene.id }}/delete?rev={{ rev }}" method="post" style="display:inline;" onsubmit="return confirm('このシーンを削除しますか？');">
+          <button class="btn" type="submit">削除</button>
+        </form>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="sep"></div>
+
+  <div class="card">
+    <h2 style="margin-top:0;">プレビュー</h2>
+    <p class="muted" style="margin-top:0;">
+      ページ画像は、プレビュー/最終生成を実行済みの場合に表示されます（<span class="mono">revisions/{{ rev }}/build/slide_XXXX.png</span>）。
+    </p>
+    {% if preview_status and preview_status.running %}
+      <p class="muted" style="margin: 0 0 10px;">プレビュー生成中…（{{ preview_status.done }}/{{ preview_status.total }}）</p>
+    {% endif %}
+    {% if not is_new %}
+      <form action="/sessions/{{ session_id }}/previews/generate" method="post" style="margin: 0 0 10px;">
+        <input type="hidden" name="rev" value="{{ rev }}" />
+        <input type="hidden" name="return_to" value="/sessions/{{ session_id }}/scenes/{{ scene.id }}/edit?rev={{ rev }}" />
+        <button class="btn" type="submit">プレビュー更新</button>
+      </form>
+    {% endif %}
+    {% if thumb_url %}
+      <a href="{{ thumb_url }}" target="_blank" rel="noreferrer">
+        <img
+          src="{{ thumb_url }}"
+          alt="slide preview"
+          style="width: 100%; max-height: 70vh; object-fit: contain; border-radius: 10px; border: 1px solid #e5e7eb; background: #f9fafb;"
+        />
+      </a>
+    {% else %}
+      <div style="width: 100%; height: 320px; border-radius: 10px; border: 1px dashed #d1d5db; display:flex; align-items:center; justify-content:center; background: #fafafa;">
+        <span class="muted">未生成</span>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="sep"></div>
+
+  <div class="card">
+    <h2 style="margin-top:0;">内容</h2>
+    <form id="scene-form" action="{{ form_action }}" method="post">
+      <input type="hidden" name="mode" id="save-mode" value="new" />
+      <input type="hidden" name="rev" value="{{ rev }}" />
+      {% if is_new %}
+        <input type="hidden" name="insert_before" value="{{ insert_before or '' }}" />
+        <input type="hidden" name="insert_after" value="{{ insert_after or '' }}" />
+      {% endif %}
+
+      <div class="grid">
+        <div>
+          <label>id</label>
+          <input class="mono" type="text" name="id" value="{{ scene.id }}" />
+        </div>
+        <div>
+          <label>話者</label>
+          <select name="speaker" style="width: 100%; padding: 8px; border-radius: 8px; border: 1px solid #d1d5db;">
+            {% for sp in speakers %}
+              <option value="{{ sp.value }}" {% if sp.value == scene.speaker %}selected{% endif %}>{{ sp.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div>
+          <label>左キャラクター（表示）</label>
+          <select name="left_character" style="width: 100%; padding: 8px; border-radius: 8px; border: 1px solid #d1d5db;">
+            <option value="" {% if not scene.left_character %}selected{% endif %}>（なし）</option>
+            {% for sp in speakers %}
+              <option value="{{ sp.value }}" {% if sp.value == scene.left_character %}selected{% endif %}>{{ sp.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div>
+          <label>右キャラクター（表示）</label>
+          <select name="right_character" style="width: 100%; padding: 8px; border-radius: 8px; border: 1px solid #d1d5db;">
+            <option value="" {% if not scene.right_character %}selected{% endif %}>（なし）</option>
+            {% for sp in speakers %}
+              <option value="{{ sp.value }}" {% if sp.value == scene.right_character %}selected{% endif %}>{{ sp.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div>
+          <label>有効</label>
+          <label style="display:flex; align-items:center; gap:8px; margin-top: 6px;">
+            <input type="checkbox" name="enabled" {% if scene.enabled %}checked{% endif %} />
+            <span class="muted">無効だと動画生成でスキップ</span>
+          </label>
+        </div>
+        <div></div>
+      </div>
+
+      <div class="grid">
+        <div>
+          <label>前の間（ms）</label>
+          <input class="mono" type="text" inputmode="numeric" name="pre_ms" value="{{ scene.timing.pre_ms }}" />
+        </div>
+        <div>
+          <label>後の間（ms）</label>
+          <input class="mono" type="text" inputmode="numeric" name="post_ms" value="{{ scene.timing.post_ms }}" />
+        </div>
+      </div>
+
+      <label>セリフ</label>
+      <textarea name="dialogue" rows="5">{{ scene.dialogue }}</textarea>
+
+      <label>本文（TeX）</label>
+      <textarea class="mono" name="body_tex" rows="10" style="white-space: pre;">{{ scene.body_tex }}</textarea>
+    </form>
+  </div>
+
+  <script>
+    function setStatus(kind, message) {
+      const el = document.getElementById("status");
+      if (!message) {
+        el.style.display = "none";
+        el.textContent = "";
+        el.className = "card";
+        return;
+      }
+      el.style.display = "block";
+      el.textContent = message;
+      el.className = "card";
+      if (kind === "error") el.style.border = "1px solid #ef4444";
+      else if (kind === "ok") el.style.border = "1px solid #22c55e";
+      else el.style.border = "1px solid #d1d5db";
+    }
+
+    async function submitWithMode(mode) {
+      const form = document.getElementById("scene-form");
+      document.getElementById("save-mode").value = mode;
+      setStatus("info", "保存中…");
+      const body = new URLSearchParams(new FormData(form));
+      try {
+        const resp = await fetch(form.action, { method: "POST", headers: { "accept": "application/json" }, body });
+        const data = await resp.json().catch(() => null);
+        if (!resp.ok) throw new Error((data && data.detail) ? data.detail : `save failed (${resp.status})`);
+        setStatus("ok", "保存しました。移動します…");
+        const url = (data && data.redirect_url) ? data.redirect_url : null;
+        if (url) window.location.assign(url);
+      } catch (err) {
+        setStatus("error", err && err.message ? err.message : String(err));
+      }
+    }
+
+    document.querySelectorAll("button[data-save-mode]").forEach((btn) => {
+      btn.addEventListener("click", () => submitWithMode(btn.getAttribute("data-save-mode") || "new"));
+    });
+  </script>
+{% endblock %}

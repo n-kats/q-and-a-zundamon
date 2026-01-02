@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 
 from ..domain.models import Script
+from ..core.speaker_faces import speaker_face_asset_name
 
 
 _LATEX_SPECIALS = {
@@ -43,6 +44,9 @@ def write_beamer_tex(script: Script, tex_path: Path) -> None:
             "metan": "MetanRed",
             "tsumugi": "TsumugiYellow",
         }[scene.speaker]
+        speaker_face = speaker_face_asset_name(scene.speaker)
+        left_face = speaker_face_asset_name(scene.left_character) if scene.left_character is not None else ""
+        right_face = speaker_face_asset_name(scene.right_character) if scene.right_character is not None else ""
 
         dialogue = tex_escape(scene.dialogue)
         body_tex = scene.body_tex or r"\vspace{0pt}"
@@ -53,7 +57,7 @@ def write_beamer_tex(script: Script, tex_path: Path) -> None:
                     rf"\SpeakerLabel{{{speaker_color}}}{{{tex_escape(speaker_label)}}}",
                     rf"\MainArea{{{body_tex}}}",
                     r"\vfill",
-                    rf"\Dialogue{{{speaker_color}}}{{{dialogue}}}",
+                    rf"\BottomBar{{{left_face}}}{{{right_face}}}{{{speaker_color}}}{{{dialogue}}}{{{speaker_face}}}",
                     r"\end{frame}",
                 ]
             )
@@ -85,6 +89,30 @@ def write_beamer_tex(script: Script, tex_path: Path) -> None:
             r"  \begin{tcolorbox}[colback=#1!10,colframe=#1!60!black,boxrule=0.6pt,arc=2pt,left=2pt,right=2pt,top=1pt,bottom=1pt,width=0.22\linewidth]",
             r"    \small\bfseries #2",
             r"  \end{tcolorbox}",
+            r"}",
+            r"\newcommand{\MaybeAsset}[1]{%",
+            r"  \if\relax\detokenize{#1}\relax\relax\else\includegraphics[width=\linewidth]{assets/#1.png}\fi",
+            r"}",
+            r"\newcommand{\BottomBar}[5]{%",
+            r"  \begin{minipage}[c]{0.19\linewidth}",
+            r"    \MaybeAsset{#1}",
+            r"  \end{minipage}",
+            r"  \hfill",
+            r"  \begin{minipage}[c]{0.60\linewidth}",
+            r"    \begin{tcolorbox}[colback=black!3,colframe=#3!60!black,boxrule=0.8pt,arc=3pt,left=6pt,right=6pt,top=4pt,bottom=4pt]",
+            r"      \begin{minipage}[c]{0.16\linewidth}",
+            r"        \MaybeAsset{#5}",
+            r"      \end{minipage}",
+            r"      \hfill",
+            r"      \begin{minipage}[c]{0.80\linewidth}",
+            r"        \large #4",
+            r"      \end{minipage}",
+            r"    \end{tcolorbox}",
+            r"  \end{minipage}",
+            r"  \hfill",
+            r"  \begin{minipage}[c]{0.19\linewidth}",
+            r"    \MaybeAsset{#2}",
+            r"  \end{minipage}",
             r"}",
             r"\newcommand{\Dialogue}[2]{%",
             r"  \begin{tcolorbox}[colback=black!3,colframe=#1!60!black,boxrule=0.8pt,arc=3pt,left=6pt,right=6pt,top=4pt,bottom=4pt]",

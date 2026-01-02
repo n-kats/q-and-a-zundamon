@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% block content %}
   <h1>論文Q&Aずんだもん</h1>
-  <div class="row">
-    <div class="card" style="min-width: 380px;">
+  <div class="two-pane" style="--sidebar-width: 420px;">
+    <div class="card">
       <h2 style="margin-top:0;">新規セッション</h2>
       <form action="/sessions" method="post" enctype="multipart/form-data">
         <label>論文URL（arXiv推奨）</label>
@@ -28,7 +28,7 @@
       <p class="muted" style="margin-bottom:0;">URLが入っている場合はPDFアップロードを無効化します。arXiv URLならタイトル/著者の自動取得も試みます。</p>
     </div>
 
-    <div class="card" style="flex:1;">
+    <div class="card">
       <h2 style="margin-top:0;">セッション一覧</h2>
       {% if sessions %}
         <ul>

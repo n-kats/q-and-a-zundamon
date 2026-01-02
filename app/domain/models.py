@@ -51,6 +51,9 @@ Speaker = Literal["zundamon", "metan", "tsumugi"]
 
 class Scene(BaseModel):
     id: str
+    left_character: Speaker | None = None
+    right_character: Speaker | None = None
+    enabled: bool = True
     speaker: Speaker
     dialogue: str
     body_tex: str = ""
@@ -58,7 +61,10 @@ class Scene(BaseModel):
 
 
 class Segments(BaseModel):
+    preview_from_scene_id: str | None = None
     preview_until_scene_id: str | None = None
+    final_from_scene_id: str | None = None
+    final_until_scene_id: str | None = None
 
 
 class Script(BaseModel):

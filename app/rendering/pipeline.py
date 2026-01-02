@@ -5,7 +5,11 @@ from pathlib import Path
 from collections.abc import Callable
 
 from ..core.sessions import SessionPaths
-from ..domain.models import PdfCropAsset, Scene, Script
+from ..core.assets_registry import find_asset_macro_names, load_assets_registry
+from ..core.assets_registry import index_assets_registry_by_name
+from ..core.speaker_faces import speaker_face_asset_name
+from ..domain.models import ImageAsset, PdfCropAsset, Scene, Script
+from .asset_credits import build_asset_credit_scenes
 from .pdf_assets import crop_pdf_bbox_to_png, render_pdf_page
 from .tex_beamer import compile_lualatex, write_beamer_tex
 from .video_ffmpeg import ffmpeg_concat_mp4, ffmpeg_image_audio_to_mp4
@@ -15,6 +19,32 @@ from .fallback_assets import write_dummy_png, write_silence_wav
 
 def load_script(script_path: Path) -> Script:
     return Script.model_validate_json(script_path.read_text(encoding="utf-8"))
+
+
+def _norm_scene_id(v: str | None) -> str | None:
+    if v is None:
+        return None
+    s = v.strip()
+    return s if s else None
+
+
+def _slice_scenes(scenes: list[Scene], *, from_id: str | None, until_id: str | None) -> list[Scene]:
+    if not scenes:
+        return scenes
+    scene_ids = [s.id for s in scenes]
+    start = 0
+    end = len(scenes) - 1
+    if from_id is not None and from_id in scene_ids:
+        start = scene_ids.index(from_id)
+    if until_id is not None and until_id in scene_ids:
+        end = scene_ids.index(until_id)
+    if start > end:
+        return []
+    return scenes[start : end + 1]
+
+
+def _filter_enabled_scenes(scenes: list[Scene]) -> list[Scene]:
+    return [s for s in scenes if s.enabled]
 
 
 def stage_assets_for_tex(revision_assets_dir: Path, build_assets_dir: Path) -> None:
@@ -33,6 +63,8 @@ async def render_session_revision(
     *,
     preview: bool,
     cache_dir: str | Path,
+    assets_store_dir: str | Path,
+    assets_registry_path: str | Path,
     voicevox_url: str,
     out_path: Path | None = None,
     log: Callable[[str], None] | None = None,
@@ -45,17 +77,40 @@ async def render_session_revision(
 
     # Determine scenes to render
     scenes = script.scenes
-    if preview and script.segments.preview_until_scene_id:
-        stop_id = script.segments.preview_until_scene_id
-        out: list[Scene] = []
-        for s in scenes:
-            out.append(s)
-            if s.id == stop_id:
-                break
-        scenes = out
+    if preview:
+        scenes = _slice_scenes(
+            scenes,
+            from_id=_norm_scene_id(script.segments.preview_from_scene_id),
+            until_id=_norm_scene_id(script.segments.preview_until_scene_id),
+        )
+    else:
+        scenes = _slice_scenes(
+            scenes,
+            from_id=_norm_scene_id(script.segments.final_from_scene_id),
+            until_id=_norm_scene_id(script.segments.final_until_scene_id),
+        )
+    scenes = _filter_enabled_scenes(scenes)
 
-    assets_dir = rev_dir / "assets"
-    assets_dir.mkdir(parents=True, exist_ok=True)
+    registry = load_assets_registry(assets_registry_path)
+    registry_by_name = index_assets_registry_by_name(registry)
+    updated_assets = dict(script.assets)
+    needed_face_asset_names: set[str] = set()
+    for scene in scenes:
+        needed_face_asset_names.add(speaker_face_asset_name(scene.speaker))
+        if scene.left_character is not None:
+            needed_face_asset_names.add(speaker_face_asset_name(scene.left_character))
+        if scene.right_character is not None:
+            needed_face_asset_names.add(speaker_face_asset_name(scene.right_character))
+
+    for name in sorted(needed_face_asset_names):
+        if name not in registry_by_name:
+            raise ValueError(f"missing face asset in assets registry: {name}")
+        _, item = registry_by_name[name]
+        updated_assets.setdefault(name, ImageAsset(type="image", path=item.path))
+    script = script.model_copy(update={"assets": updated_assets})
+
+    revision_assets_dir = rev_dir / "assets"
+    revision_assets_dir.mkdir(parents=True, exist_ok=True)
 
     # Resolve PDF path for pdf_crop assets
     # For MVP we store uploaded pdf at: _cache/uploads/<session_id>/paper.pdf
@@ -66,19 +121,47 @@ async def render_session_revision(
         log(f"assets: {len(script.assets)}")
     for name, asset in script.assets.items():
         if isinstance(asset, PdfCropAsset):
-            out_path = assets_dir / f"{name}.png"
+            asset_png_path = revision_assets_dir / f"{name}.png"
             crop_pdf_bbox_to_png(
                 pdf_path=uploaded_pdf,
                 page=asset.page,
                 bbox=asset.bbox,
-                out_path=out_path,
+                out_path=asset_png_path,
             )
+        elif isinstance(asset, ImageAsset):
+            assets_root = Path(assets_store_dir).resolve()
+            src_path = Path(asset.path)
+            if not src_path.is_absolute():
+                src_path = (Path.cwd() / src_path).resolve()
+            else:
+                src_path = src_path.resolve()
+            asset_png_path = revision_assets_dir / f"{name}.png"
+            if assets_root not in src_path.parents and src_path != assets_root:
+                raise ValueError(f"image asset path must be under {assets_root}: {src_path}")
+            if src_path.exists():
+                shutil.copy2(src_path, asset_png_path)
+            else:
+                write_dummy_png(asset_png_path, text=f"Missing asset: {name}\n{src_path}")
 
     # Write TeX and compile
     build_dir = rev_dir / "build"
     tex_path = build_dir / "slides.tex"
-    stage_assets_for_tex(assets_dir, build_dir / "assets")
+    stage_assets_for_tex(revision_assets_dir, build_dir / "assets")
     script_for_render = script.model_copy(update={"scenes": scenes})
+
+    # Append asset credits scenes (only for used \Asset{...} macros)
+    used_assets: set[str] = set()
+    for scene in script_for_render.scenes:
+        used_assets |= find_asset_macro_names(scene.body_tex or "")
+        used_assets.add(speaker_face_asset_name(scene.speaker))
+        if scene.left_character is not None:
+            used_assets.add(speaker_face_asset_name(scene.left_character))
+        if scene.right_character is not None:
+            used_assets.add(speaker_face_asset_name(scene.right_character))
+    if used_assets:
+        credits = build_asset_credit_scenes(used_asset_names=used_assets, registry=registry)
+        if credits:
+            script_for_render = script_for_render.model_copy(update={"scenes": [*script_for_render.scenes, *credits]})
     if log:
         log(f"write tex: {tex_path}")
     write_beamer_tex(script_for_render, tex_path=tex_path)

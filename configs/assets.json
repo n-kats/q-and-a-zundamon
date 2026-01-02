@@ -1,0 +1,28 @@
+{
+  "坂本アヒル": [
+    {
+      "name": "zundamon_sakamoto_ahiru",
+      "path": "_data/assets/faces/zundamon_sakamoto_ahiru.png",
+      "url": "https://seiga.nicovideo.jp/seiga/im10788496",
+      "license": "（ず・ω・きょ）",
+      "note": "ずんだもん立ち絵。要ニコニコログイン。",
+      "generate_command": "uv run python tools/psd_export.py export --in \"_data/assets/ずんだもん立ち絵素材V3.2/ずんだもん立ち絵素材V3.2_基本版.psd\" -c \"configs/psd_configs/zundamon_base.json\" --out \"_cache/assets_work/zundamon_sakamoto_ahiru_src.png\" && uv run python tools/crop_asset.py --in \"_cache/assets_work/zundamon_sakamoto_ahiru_src.png\" --xmin 100 --xmax 882 --ymin 0 --ymax 782 --out \"_data/assets/faces/zundamon_sakamoto_ahiru.png\""
+    },
+    {
+      "name": "metan_sakamoto_ahiru",
+      "path": "_data/assets/faces/metan_sakamoto_ahiru.png",
+      "url": "https://seiga.nicovideo.jp/seiga/im10791276",
+      "license": "（ず・ω・きょ）",
+      "note": "四国めたん立ち絵。要ニコニコログイン。",
+      "generate_command": "uv run python tools/psd_export.py export --in \"_data/assets/四国めたん立ち絵素材2.1/四国めたん立ち絵素材2.1.psd\" -c \"configs/psd_configs/metan_base.json\" --out \"_cache/assets_work/metan_sakamoto_ahiru_src.png\" && uv run python tools/crop_asset.py --in \"_cache/assets_work/metan_sakamoto_ahiru_src.png\" --xmin 100 --xmax 882 --ymin 0 --ymax 782 --out \"_data/assets/faces/metan_sakamoto_ahiru.png\""
+    },
+    {
+      "name": "tsumugi_sakamoto_ahiru",
+      "path": "_data/assets/faces/tsumugi_sakamoto_ahiru.png",
+      "url": "https://ux.getuploader.com/s_ahiru/download/42",
+      "license": "（ず・ω・きょ）",
+      "note": "春日部つむぎ立ち絵。要ニコニコログイン。",
+      "generate_command": "uv run python tools/psd_export.py export --in \"_data/assets/春日部つむぎ立ち絵素材3.0/春日部つむぎ立ち絵素材3.0.psd\" -c \"configs/psd_configs/tsumugi_base.json\" --out \"_cache/assets_work/tsumugi_sakamoto_ahiru_src.png\" && uv run python tools/crop_asset.py --in \"_cache/assets_work/tsumugi_sakamoto_ahiru_src.png\" --xmin 100 --xmax 882 --ymin 0 --ymax 782 --out \"_data/assets/faces/tsumugi_sakamoto_ahiru.png\""
+    }
+  ]
+}

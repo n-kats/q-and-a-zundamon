@@ -1,224 +1,182 @@
 {% extends "base.html" %}
 {% block content %}
-  <h1 class="mono">{{ session_id }}</h1>
-  <p class="muted" style="margin-top:0;">シーン編集（revision {{ rev }}）</p>
-
-  {% if revisions %}
-    <p class="muted" style="margin:0 0 10px;">
-      切替:
-      {% for r in revisions %}
-        <a class="mono" href="/sessions/{{ session_id }}/scenes?rev={{ r }}">{{ r }}</a>
-        {% if not loop.last %} / {% endif %}
-      {% endfor %}
-    </p>
-  {% endif %}
-
-  <div class="row">
-    <div class="card" style="min-width: 360px;">
-      <h2 style="margin-top:0;">保存</h2>
-      <p class="muted" style="margin-top:0;">編集内容は「新しいrevision」として保存されます。</p>
-
-      <label>preview_until_scene_id</label>
-      <select id="preview-until" style="width: 100%; padding: 8px; border-radius: 8px; border: 1px solid #d1d5db;">
-        <option value="">（なし）</option>
-      </select>
-
-      <div style="height: 10px;"></div>
-      <form id="save-form" action="/sessions/{{ session_id }}/scenes/save" method="post">
-        <input type="hidden" name="script_json" id="script-json" value="" />
-        <button class="btn primary" type="submit">新しいrevisionとして保存</button>
-      </form>
-
-      <div class="sep"></div>
-      <a href="/sessions/{{ session_id }}?rev={{ rev }}">← セッションへ戻る</a>
+  <div class="card" style="display:flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap;">
+    <div>
+      <div class="mono" style="font-size: 14px; font-weight: 700;">{{ session_id }}</div>
+      <div class="muted" style="margin-top: 2px;">シーン一覧</div>
     </div>
-
-    <div class="card" style="flex: 1;">
-      <div style="display:flex; gap: 8px; align-items: center;">
-        <h2 style="margin:0;">シーン</h2>
-        <button class="btn" type="button" id="add-scene">+ 追加</button>
-      </div>
-      <p class="muted">speakerはVOICEVOX話者、body_texは全面TeXとして扱います。</p>
-
-      <div id="scenes"></div>
+    <div style="display:flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+      {% if revisions %}
+        <label style="margin: 0; font-weight: 600;">
+          revision
+          <select id="rev-select" style="margin-left: 6px; padding: 8px; border-radius: 8px; border: 1px solid #d1d5db;">
+            {% for r in revisions %}
+              <option value="{{ r }}" {% if r == rev %}selected{% endif %}>{{ r }}</option>
+            {% endfor %}
+          </select>
+        </label>
+      {% else %}
+        <span class="muted">revision {{ rev }}</span>
+      {% endif %}
+      <a class="btn" href="/">sessions</a>
+      <a class="btn" href="/sessions/{{ session_id }}?rev={{ rev }}">セッション</a>
+    </div>
+    <div class="muted" style="flex-basis: 100%;">
+      {% if preview_status and preview_status.running %}
+        プレビュー生成中…（{{ preview_status.done }}/{{ preview_status.total }}）
+      {% else %}
+        プレビューは revision 保存時 / このページ表示時に自動生成されます。
+      {% endif %}
+    </div>
+    <div style="flex-basis: 100%; display:flex; gap: 10px; align-items:center; flex-wrap: wrap;">
+      <form action="/sessions/{{ session_id }}/previews/purge" method="post" style="display:flex; gap: 10px; align-items:center; flex-wrap: wrap; margin: 0;">
+        <input type="hidden" name="scope" value="rev" />
+        <input type="hidden" name="rev" value="{{ rev }}" />
+        <input type="hidden" name="return_to" value="/sessions/{{ session_id }}/scenes?rev={{ rev }}" />
+        <label style="margin: 0; font-weight: normal;">
+          <input type="checkbox" name="confirm" value="yes" />
+          このrevisionのプレビュー削除（確認）
+        </label>
+        <button class="btn" type="submit">削除</button>
+      </form>
     </div>
   </div>
 
-  <template id="scene-template">
-    <div class="card scene" style="margin-top: 12px;">
-      <div style="display:flex; gap: 8px; align-items: center; justify-content: space-between;">
-        <div style="display:flex; gap: 8px; align-items: center;">
-          <strong class="mono scene-title">scene</strong>
-          <span class="muted mono scene-index"></span>
-        </div>
-        <div style="display:flex; gap: 6px; align-items: center;">
-          <button class="btn" type="button" data-action="up">↑</button>
-          <button class="btn" type="button" data-action="down">↓</button>
-          <button class="btn" type="button" data-action="delete">削除</button>
-        </div>
-      </div>
+  <div class="sep"></div>
 
-      <div class="grid">
-        <div>
-          <label>id</label>
-          <input type="text" class="scene-id mono" />
+  {% if scenes %}
+    <div class="cards">
+      {% for s in scenes %}
+        <div class="card" style="margin:0;">
+          <div style="display:flex; gap: 12px; flex-wrap: wrap;">
+            <div style="width: 180px; max-width: 100%;">
+              {% if s.thumb_url %}
+                <a href="{{ s.thumb_url }}" target="_blank" rel="noreferrer">
+                  <img src="{{ s.thumb_url }}" alt="slide preview" style="width: 180px; height: 120px; object-fit: cover; border-radius: 10px; border: 1px solid #e5e7eb; max-width: 100%;" />
+                </a>
+              {% else %}
+                <div style="width: 180px; height: 120px; max-width: 100%; border-radius: 10px; border: 1px dashed #d1d5db; display:flex; align-items:center; justify-content:center;">
+                  {% if preview_status and preview_status.running %}
+                    <span class="muted" style="font-size: 12px;">生成中</span>
+                  {% else %}
+                    <span class="muted" style="font-size: 12px;">未生成</span>
+                  {% endif %}
+                </div>
+              {% endif %}
+            </div>
+            <div style="flex: 1; min-width: 240px;">
+              <div style="display:flex; gap: 8px; align-items: baseline; flex-wrap: wrap;">
+                <strong class="mono">{{ s.id }}</strong>
+                <span class="muted">#{{ s.index }}</span>
+                <span class="muted">{{ s.speaker_label }}</span>
+                {% if not s.enabled %}
+                  <span class="muted" style="color:#b91c1c;">無効</span>
+                {% endif %}
+              </div>
+              <p style="margin:6px 0 0; white-space: pre-wrap;">{{ s.dialogue_preview }}</p>
+              <div style="display:flex; gap: 8px; margin-top: 10px; flex-wrap: wrap;">
+                <a class="btn primary" href="/sessions/{{ session_id }}/scenes/{{ s.id }}/edit?rev={{ rev }}">編集</a>
+                <button class="btn" type="button" data-action="preview" data-speaker="{{ s.speaker }}" data-dialogue="{{ s.dialogue }}">音声再生</button>
+                <form action="/sessions/{{ session_id }}/scenes/{{ s.id }}/toggle?rev={{ rev }}" method="post" style="display:inline;">
+                  <button class="btn" type="submit">{% if s.enabled %}無効化{% else %}有効化{% endif %}</button>
+                </form>
+                <form action="/sessions/{{ session_id }}/scenes/{{ s.id }}/move?rev={{ rev }}" method="post" style="display:inline;">
+                  <input type="hidden" name="direction" value="up" />
+                  <button class="btn" type="submit">一つ上へ</button>
+                </form>
+                <form action="/sessions/{{ session_id }}/scenes/{{ s.id }}/move?rev={{ rev }}" method="post" style="display:inline;">
+                  <input type="hidden" name="direction" value="down" />
+                  <button class="btn" type="submit">一つ下へ</button>
+                </form>
+                <a class="btn" href="/sessions/{{ session_id }}/scenes/new?rev={{ rev }}&before={{ s.id }}">前に追加</a>
+                <a class="btn" href="/sessions/{{ session_id }}/scenes/new?rev={{ rev }}&after={{ s.id }}">後に追加</a>
+                <form action="/sessions/{{ session_id }}/scenes/{{ s.id }}/delete?rev={{ rev }}" method="post" style="display:inline;" onsubmit="return confirm('このシーンを削除しますか？');">
+                  <button class="btn" type="submit">削除</button>
+                </form>
+              </div>
+              <audio controls style="width: 100%; display:none; margin-top: 8px;" data-audio></audio>
+            </div>
+          </div>
         </div>
-        <div>
-          <label>speaker</label>
-          <select class="scene-speaker" style="width: 100%; padding: 8px; border-radius: 8px; border: 1px solid #d1d5db;">
-            {% for sp in speakers %}
-              <option value="{{ sp }}">{{ sp }}</option>
-            {% endfor %}
-          </select>
-        </div>
-      </div>
-
-      <div class="grid">
-        <div>
-          <label>timing.pre_ms</label>
-          <input type="text" inputmode="numeric" class="scene-pre-ms mono" />
-        </div>
-        <div>
-          <label>timing.post_ms</label>
-          <input type="text" inputmode="numeric" class="scene-post-ms mono" />
-        </div>
-      </div>
-
-      <label>dialogue</label>
-      <textarea rows="4" class="scene-dialogue"></textarea>
-
-      <label>body_tex</label>
-      <textarea rows="6" class="scene-body-tex mono" style="white-space: pre;"></textarea>
+      {% endfor %}
     </div>
-  </template>
+  {% else %}
+    <div class="card">
+      <p class="muted" style="margin:0;">シーンがありません。</p>
+    </div>
+  {% endif %}
 
   <script>
-    const initialScript = {{ script | tojson }};
-
-    function q(el, sel) { return el.querySelector(sel); }
-    function qa(el, sel) { return Array.from(el.querySelectorAll(sel)); }
-
-    function normalizeId(id) {
-      return (id || "").trim();
-    }
-
-    function parseIntSafe(s, fallback) {
-      const n = Number.parseInt(String(s || "").trim(), 10);
-      return Number.isFinite(n) ? n : fallback;
-    }
-
-    function refreshSceneLabels() {
-      const scenesEl = document.getElementById("scenes");
-      qa(scenesEl, ".scene").forEach((sceneEl, idx) => {
-        q(sceneEl, ".scene-index").textContent = `#${idx + 1}`;
+    const revSelect = document.getElementById("rev-select");
+    if (revSelect) {
+      revSelect.addEventListener("change", () => {
+        const v = revSelect.value;
+        window.location.assign(`/sessions/{{ session_id }}/scenes?rev=${encodeURIComponent(v)}`);
       });
     }
 
-    function refreshPreviewOptions() {
-      const select = document.getElementById("preview-until");
-      const current = select.value;
-      const ids = qa(document.getElementById("scenes"), ".scene-id").map((el) => normalizeId(el.value)).filter(Boolean);
-      const unique = Array.from(new Set(ids));
-
-      select.querySelectorAll("option").forEach((opt) => {
-        if (opt.value !== "") opt.remove();
-      });
-      unique.forEach((id) => {
-        const opt = document.createElement("option");
-        opt.value = id;
-        opt.textContent = id;
-        select.appendChild(opt);
-      });
-
-      if (unique.includes(current)) select.value = current;
-      else if (unique.includes(initialScript.segments?.preview_until_scene_id || "")) {
-        select.value = initialScript.segments.preview_until_scene_id;
-      } else {
-        select.value = "";
-      }
-    }
-
-    function addScene(scene) {
-      const tpl = document.getElementById("scene-template");
-      const sceneEl = tpl.content.firstElementChild.cloneNode(true);
-      q(sceneEl, ".scene-id").value = scene.id || "";
-      q(sceneEl, ".scene-speaker").value = scene.speaker || "zundamon";
-      q(sceneEl, ".scene-dialogue").value = scene.dialogue || "";
-      q(sceneEl, ".scene-body-tex").value = scene.body_tex || "";
-      q(sceneEl, ".scene-pre-ms").value = String(scene.timing?.pre_ms ?? 200);
-      q(sceneEl, ".scene-post-ms").value = String(scene.timing?.post_ms ?? 300);
-
-      qa(sceneEl, "button[data-action]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const action = btn.getAttribute("data-action");
-          if (action === "delete") {
-            sceneEl.remove();
-          } else if (action === "up") {
-            const prev = sceneEl.previousElementSibling;
-            if (prev) prev.before(sceneEl);
-          } else if (action === "down") {
-            const next = sceneEl.nextElementSibling;
-            if (next) next.after(sceneEl);
-          }
-          refreshSceneLabels();
-          refreshPreviewOptions();
-        });
-      });
-
-      qa(sceneEl, ".scene-id").forEach((el) => el.addEventListener("input", refreshPreviewOptions));
-
-      document.getElementById("scenes").appendChild(sceneEl);
-      refreshSceneLabels();
-      refreshPreviewOptions();
-    }
-
-    function buildScript() {
-      const sceneEls = qa(document.getElementById("scenes"), ".scene");
-      const scenes = sceneEls.map((sceneEl) => {
-        const id = normalizeId(q(sceneEl, ".scene-id").value);
-        const speaker = q(sceneEl, ".scene-speaker").value;
-        const dialogue = q(sceneEl, ".scene-dialogue").value || "";
-        const body_tex = q(sceneEl, ".scene-body-tex").value || "";
-        const pre_ms = parseIntSafe(q(sceneEl, ".scene-pre-ms").value, 200);
-        const post_ms = parseIntSafe(q(sceneEl, ".scene-post-ms").value, 300);
-        return { id, speaker, dialogue, body_tex, timing: { pre_ms, post_ms } };
-      });
-
-      const ids = scenes.map((s) => s.id).filter(Boolean);
-      const unique = new Set(ids);
-      if (ids.length !== unique.size) {
-        throw new Error("scene id が重複しています。");
-      }
-      if (ids.length !== scenes.length) {
-        throw new Error("scene id が空です。");
-      }
-
-      const previewUntil = document.getElementById("preview-until").value || null;
-      const script = {
-        paper: initialScript.paper,
-        assets: initialScript.assets || {},
-        scenes,
-        segments: { preview_until_scene_id: previewUntil },
-      };
-      return script;
-    }
-
-    document.getElementById("add-scene").addEventListener("click", () => {
-      addScene({ id: "", speaker: "zundamon", dialogue: "", body_tex: "", timing: { pre_ms: 200, post_ms: 300 } });
-    });
-
-    document.getElementById("save-form").addEventListener("submit", (e) => {
+    async function pollPreviewStatus() {
       try {
-        const script = buildScript();
-        document.getElementById("script-json").value = JSON.stringify(script, null, 2);
-      } catch (err) {
-        e.preventDefault();
-        alert(err && err.message ? err.message : String(err));
+        const resp = await fetch(`/sessions/{{ session_id }}/previews/status?rev={{ rev }}`);
+        if (!resp.ok) return;
+        const data = await resp.json();
+        if (data && data.running) {
+          setTimeout(pollPreviewStatus, 1200);
+        } else if (data && data.total && data.done === data.total) {
+          window.location.reload();
+        }
+      } catch (_e) {
       }
-    });
+    }
+    {% if preview_poll %}
+      setTimeout(pollPreviewStatus, 1200);
+    {% endif %}
 
-    // init
-    (initialScript.scenes || []).forEach(addScene);
-    refreshPreviewOptions();
+    function setCardStatus(card, kind, message) {
+      let el = card.querySelector("[data-status]");
+      if (!el) {
+        el = document.createElement("div");
+        el.setAttribute("data-status", "1");
+        el.className = "muted";
+        el.style.marginTop = "8px";
+        card.appendChild(el);
+      }
+      el.textContent = message || "";
+      if (!message) return;
+      if (kind === "error") el.style.color = "#b91c1c";
+      else el.style.color = "#374151";
+    }
+
+    async function previewVoice(btn) {
+      const card = btn.closest(".card");
+      const audio = card.querySelector("[data-audio]");
+      const speaker = btn.getAttribute("data-speaker") || "";
+      const dialogue = btn.getAttribute("data-dialogue") || "";
+      setCardStatus(card, "info", "VOICEVOXで音声生成中…");
+      try {
+        const body = new URLSearchParams({ speaker, dialogue });
+        const resp = await fetch(`/sessions/{{ session_id }}/scenes/voice/preview`, {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          body,
+        });
+        if (!resp.ok) {
+          const data = await resp.json().catch(() => null);
+          throw new Error((data && data.detail) ? data.detail : `preview failed (${resp.status})`);
+        }
+        const blob = await resp.blob();
+        const url = URL.createObjectURL(blob);
+        audio.style.display = "block";
+        audio.src = url;
+        await audio.play().catch(() => {});
+        setCardStatus(card, "ok", "");
+      } catch (err) {
+        setCardStatus(card, "error", err && err.message ? err.message : String(err));
+      }
+    }
+
+    document.querySelectorAll("button[data-action='preview']").forEach((btn) => {
+      btn.addEventListener("click", () => previewVoice(btn));
+    });
   </script>
 {% endblock %}

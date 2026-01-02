@@ -1,19 +1,31 @@
 {% extends "base.html" %}
 {% block content %}
-  <h1 class="mono">{{ session_id }}</h1>
-  <div class="row">
-    <div class="card" style="min-width: 420px;">
+  <div class="card" style="display:flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 14px;">
+    <div>
+      <div class="mono" style="font-size: 14px; font-weight: 700;">{{ session_id }}</div>
+      <div class="muted" style="margin-top: 2px;">セッション</div>
+    </div>
+    <div style="display:flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+      {% if revisions %}
+        <label style="margin: 0; font-weight: 600;">
+          revision
+          <select id="rev-select" style="margin-left: 6px; padding: 8px; border-radius: 8px; border: 1px solid #d1d5db;">
+            {% for r in revisions %}
+              <option value="{{ r }}" {% if r == rev %}selected{% endif %}>{{ r }}</option>
+            {% endfor %}
+          </select>
+        </label>
+      {% else %}
+        <span class="muted">revision {{ rev }}</span>
+      {% endif %}
+      <a class="btn" href="/">sessions</a>
+      <a class="btn" href="/sessions/{{ session_id }}/scenes?rev={{ rev }}">シーン一覧</a>
+    </div>
+  </div>
+  <div class="two-pane" style="--sidebar-width: 420px;">
+    <div class="card">
       <h2 style="margin-top:0;">操作</h2>
       <p style="margin:0 0 8px;">revision: <span class="mono">{{ rev }}</span></p>
-      {% if revisions %}
-        <p class="muted" style="margin:0 0 10px;">
-          切替:
-          {% for r in revisions %}
-            <a class="mono" href="/sessions/{{ session_id }}?rev={{ r }}">{{ r }}</a>
-            {% if not loop.last %} / {% endif %}
-          {% endfor %}
-        </p>
-      {% endif %}
 
       <form action="/sessions/{{ session_id }}/render?preview=1&revision={{ rev }}" method="post">
         <button class="btn" type="submit">プレビュー生成（模範解答前まで）</button>
@@ -24,7 +36,7 @@
       </form>
 
       <div style="height:10px"></div>
-      <a class="btn" href="/sessions/{{ session_id }}/scenes?rev={{ rev }}">シーン編集</a>
+      <a class="btn" href="/sessions/{{ session_id }}/scenes?rev={{ rev }}">シーン一覧</a>
 
       <div class="sep"></div>
       <h3 style="margin:0 0 8px;">生成物（直近）</h3>
@@ -37,6 +49,16 @@
 
       <div class="sep"></div>
       <h3 style="margin:0 0 8px;">キャッシュ削除</h3>
+      <form action="/sessions/{{ session_id }}/previews/purge" method="post" style="margin: 0 0 10px;">
+        <label style="font-weight: normal; margin-top: 6px;">
+          <input type="checkbox" name="confirm" value="yes" />
+          全プレビュー画像を削除する（確認）
+        </label>
+        <input type="hidden" name="scope" value="all" />
+        <input type="hidden" name="rev" value="{{ rev }}" />
+        <input type="hidden" name="return_to" value="/sessions/{{ session_id }}?rev={{ rev }}" />
+        <button class="btn" type="submit">全プレビュー削除</button>
+      </form>
       <form action="/cache/purge" method="post">
         <label style="font-weight: normal; margin-top: 6px;">
           <input type="checkbox" name="confirm" value="yes" />
@@ -48,7 +70,7 @@
       </form>
     </div>
 
-    <div class="card" style="flex:1;">
+    <div class="card">
       <h2 style="margin-top:0;">実行履歴</h2>
       {% if runs %}
         <table style="width:100%; border-collapse: collapse;">
@@ -93,4 +115,13 @@
       </form>
     </div>
   </div>
+  <script>
+    const revSelect = document.getElementById("rev-select");
+    if (revSelect) {
+      revSelect.addEventListener("change", () => {
+        const v = revSelect.value;
+        window.location.assign(`/sessions/{{ session_id }}?rev=${encodeURIComponent(v)}`);
+      });
+    }
+  </script>
 {% endblock %}

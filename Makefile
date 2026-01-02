@@ -42,3 +42,6 @@ fmt-check:
 
 fix:
 	$(UV) run ruff check --fix app tests
+
+generate-assets:
+	$(UV) run jq ".[]|map(.generate_command)|.[]" configs/assets.json -r | xargs -I@ bash -c @

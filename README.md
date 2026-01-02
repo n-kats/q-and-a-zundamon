@@ -82,10 +82,21 @@ APP_PORT=8000 APP_RELOAD=1 uv run python -m app.run
 uv run pytest
 ```
 
+全チェック（テスト + 型 + lint/format）:
+```bash
+make all
+```
+
 依存一覧（`uv`環境）:
 ```bash
 uv pip list
 ```
+
+## Assets（素材）
+
+- 実体: `_data/assets/`（コミットしない）
+- メタ情報: `configs/assets.json`（コミット対象）で管理し、レンダリング時に `\Asset{...}` の使用分を動画末尾にクレジットとして自動追加します。
+- 詳細: `docs/assets.md`
 
 ## ローカルツール（tool-call）
 キャッシュ管理の都合でMCPサーバーは使わず、LLMのtool-call（関数呼び出し）として扱えるローカルツール（実体はPython関数）を用意します。

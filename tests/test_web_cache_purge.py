@@ -14,6 +14,8 @@ def _settings(tmp_path: Path) -> Settings:
     settings = Settings(
         sessions_dir=str(tmp_path / "sessions"),
         cache_dir=str(tmp_path / "_cache"),
+        assets_dir=str(tmp_path / "_data" / "assets"),
+        assets_registry_path=str(tmp_path / "_data" / "assets" / "registry.json"),
         voicevox_url="http://localhost:50021",
         app_port=8000,
         app_host="127.0.0.1",
