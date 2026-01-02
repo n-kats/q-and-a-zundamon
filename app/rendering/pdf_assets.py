@@ -10,9 +10,7 @@ def clamp01(x: float) -> float:
     return min(1.0, max(0.0, x))
 
 
-def bbox_to_pixels(
-    bbox: tuple[float, float, float, float], width: int, height: int
-) -> tuple[int, int, int, int]:
+def bbox_to_pixels(bbox: tuple[float, float, float, float], width: int, height: int) -> tuple[int, int, int, int]:
     x0, y0, x1, y1 = (clamp01(v) for v in bbox)
     if x1 <= x0 or y1 <= y0:
         raise ValueError(f"Invalid bbox: {bbox}")

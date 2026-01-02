@@ -24,7 +24,7 @@ docker compose up --build
 ローカル依存（uv）:
 ```bash
 uv sync --dev
-uv run uvicorn app.main:app --reload
+uv run uvicorn app.web.app:app --reload
 ```
 テスト:
 ```bash
@@ -36,6 +36,9 @@ uv run pytest
 - 型ヒント（`dict[str, ...]`, `Path`）を優先し、責務が分かれる小さなモジュールに分割する。
 - 依存は`pyproject.toml`で固定しない。追加は `uv add <pkg>` を使う。
 - `session_id`: `YYYYMMDD-HHMMSS-XXXXXX`（JST時刻 + 6文字suffix）。ソートしやすいことを優先。
+
+## Compatibility
+- `app/` 配下の構造は随時見直し、互換性（旧importパス等）は原則維持しない。
 
 ## Testing Guidelines
 - フレームワーク: `pytest`

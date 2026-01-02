@@ -15,4 +15,3 @@ def test_tex_escape_specials() -> None:
     assert r"\textasciitilde{}" in out
     assert r"\textasciicircum{}" in out
     assert r"\&" in out
-

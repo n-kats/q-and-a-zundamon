@@ -1,11 +1,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-import json
 
 import httpx
 
-from ..config import settings
+from ..core.config import Settings
 
 
 @dataclass(frozen=True)
@@ -22,10 +21,14 @@ def _preferred_voice_name(speaker_key: str) -> str:
     }[speaker_key]
 
 
-async def resolve_speaker_id(speaker_key: str) -> int:
+async def resolve_speaker_id(speaker_key: str, *, settings: Settings) -> int:
+    return await resolve_speaker_id_with_base_url(speaker_key, base_url=settings.voicevox_url)
+
+
+async def resolve_speaker_id_with_base_url(speaker_key: str, *, base_url: str) -> int:
     preferred = _preferred_voice_name(speaker_key)
     async with httpx.AsyncClient(timeout=5.0) as client:
-        resp = await client.get(f"{settings.voicevox_url}/speakers")
+        resp = await client.get(f"{base_url.rstrip('/')}/speakers")
         resp.raise_for_status()
         speakers = resp.json()
 
@@ -46,19 +49,22 @@ async def resolve_speaker_id(speaker_key: str) -> int:
     raise RuntimeError("VOICEVOX: no speakers/styles found")
 
 
-async def synthesize_wav(text: str, speaker_id: int) -> bytes:
+async def synthesize_wav(text: str, speaker_id: int, *, settings: Settings) -> bytes:
+    return await synthesize_wav_with_base_url(text, speaker_id=speaker_id, base_url=settings.voicevox_url)
+
+
+async def synthesize_wav_with_base_url(text: str, speaker_id: int, *, base_url: str) -> bytes:
     async with httpx.AsyncClient(timeout=30.0) as client:
         q = await client.post(
-            f"{settings.voicevox_url}/audio_query",
+            f"{base_url.rstrip('/')}/audio_query",
             params={"text": text, "speaker": speaker_id},
         )
         q.raise_for_status()
         synthesis = await client.post(
-            f"{settings.voicevox_url}/synthesis",
+            f"{base_url.rstrip('/')}/synthesis",
             params={"speaker": speaker_id},
             content=q.content,
             headers={"Content-Type": "application/json"},
         )
         synthesis.raise_for_status()
         return synthesis.content
-

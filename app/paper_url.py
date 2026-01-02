@@ -61,4 +61,3 @@ def extract_arxiv_id(url_or_id: str) -> Optional[str]:
 
 def arxiv_pdf_url(arxiv_id: str) -> str:
     return f"https://arxiv.org/pdf/{arxiv_id}.pdf"
-

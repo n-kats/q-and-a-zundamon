@@ -1,3 +1,4 @@
+/_local
 # --- Environment / secrets ---
 .env
 .env.*

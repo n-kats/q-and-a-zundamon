@@ -17,7 +17,6 @@ def test_bbox_to_pixels_basic() -> None:
         (0.2, 0.9, 0.8, 0.1),  # inverted y
     ],
 )
-def test_bbox_to_pixels_rejects_invalid(bbox) -> None:
+def test_bbox_to_pixels_rejects_invalid(bbox: tuple[float, float, float, float]) -> None:
     with pytest.raises(ValueError):
         bbox_to_pixels(bbox, width=1000, height=500)
-

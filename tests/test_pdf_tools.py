@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from app.config import Settings
+from app.core.config import Settings
 from app.tools import pdf_tools
 
 
@@ -17,8 +17,14 @@ def test_dispatch_purge_cache_pdf(tmp_path: Path) -> None:
     uploads.mkdir(parents=True)
     (uploads / "dummy.txt").write_text("x", encoding="utf-8")
 
-    pdf_tools.settings = Settings(cache_dir=str(cache_dir))
-    res = pdf_tools.dispatch_tool_call("purge_cache", {"mode": "pdf"})
+    settings = Settings(
+        sessions_dir=str(tmp_path / "_data" / "prod" / "storage"),
+        cache_dir=str(cache_dir),
+        voicevox_url="http://example.invalid",
+        app_port=8000,
+        app_host="127.0.0.1",
+    )
+    res = pdf_tools.dispatch_tool_call("purge_cache", {"mode": "pdf"}, settings=settings)
     assert res.ok
     assert not uploads.exists()
 
@@ -28,8 +34,13 @@ def test_dispatch_purge_cache_all(tmp_path: Path) -> None:
     (cache_dir / "uploads").mkdir(parents=True)
     (cache_dir / "pages").mkdir(parents=True)
 
-    pdf_tools.settings = Settings(cache_dir=str(cache_dir))
-    res = pdf_tools.dispatch_tool_call("purge_cache", {"mode": "all"})
+    settings = Settings(
+        sessions_dir=str(tmp_path / "_data" / "prod" / "storage"),
+        cache_dir=str(cache_dir),
+        voicevox_url="http://example.invalid",
+        app_port=8000,
+        app_host="127.0.0.1",
+    )
+    res = pdf_tools.dispatch_tool_call("purge_cache", {"mode": "all"}, settings=settings)
     assert res.ok
     assert not cache_dir.exists()
-

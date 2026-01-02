@@ -15,4 +15,3 @@ def test_extract_arxiv_id_from_arxiv_scheme() -> None:
 
 def test_extract_arxiv_id_rejects_non_arxiv_url() -> None:
     assert extract_arxiv_id("https://example.com/abs/2101.00001") is None
-

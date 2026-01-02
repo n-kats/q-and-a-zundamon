@@ -1,10 +1,9 @@
 from __future__ import annotations
 
 from pathlib import Path
-import re
 import subprocess
 
-from ..models import Script
+from ..domain.models import Script
 
 
 _LATEX_SPECIALS = {
@@ -123,4 +122,3 @@ def compile_lualatex(tex_path: Path, out_dir: Path) -> Path:
     if not pdf_path.exists():
         raise FileNotFoundError(pdf_path)
     return pdf_path
-

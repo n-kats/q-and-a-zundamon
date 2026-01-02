@@ -68,6 +68,7 @@ docker compose -f docker-compose.test.yml run --rm test
 Python依存は`uv`で管理します（`pyproject.toml`）。
 
 Dockerでは起動時に`uv sync`を実行し、仮想環境は`_cache/venv`（`UV_PROJECT_ENVIRONMENT`）で運用します。
+また、`uv`のダウンロード/ビルドキャッシュは`UV_CACHE_DIR`で`/workspace/_cache/uv`（例）に固定しておくと、`HOME`配下のキャッシュと混ざらず扱いやすいです。
 
 ローカル（Docker外）で動かす場合の例:
 ```bash
@@ -79,6 +80,11 @@ APP_PORT=8000 APP_RELOAD=1 uv run python -m app.run
 テスト:
 ```bash
 uv run pytest
+```
+
+依存一覧（`uv`環境）:
+```bash
+uv pip list
 ```
 
 ## ローカルツール（tool-call）

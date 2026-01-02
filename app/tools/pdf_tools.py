@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from ..config import settings
+from ..core.config import Settings
 from ..rendering.pdf_assets import crop_pdf_bbox_to_png, render_pdf_page
 
 
@@ -21,9 +21,7 @@ class RenderPdfPageArgs(BaseModel):
 class CropPdfBboxArgs(BaseModel):
     pdf_path: str
     page: int = Field(ge=1)
-    bbox: tuple[float, float, float, float] = Field(
-        description="[x0,y0,x1,y1] ratios (0..1), origin top-left"
-    )
+    bbox: tuple[float, float, float, float] = Field(description="[x0,y0,x1,y1] ratios (0..1), origin top-left")
     dpi: int = Field(default=200, ge=72, le=600)
     out_path: str
 
@@ -71,7 +69,12 @@ def get_tool_specs() -> list[dict[str, Any]]:
     ]
 
 
-def dispatch_tool_call(name: str, arguments: str | dict[str, Any]) -> ToolResult:
+def dispatch_tool_call(
+    name: str,
+    arguments: str | dict[str, Any],
+    *,
+    settings: Settings,
+) -> ToolResult:
     """
     Execute a tool-call locally.
     `arguments` is either a JSON string (as returned by LLM tool calls) or a dict.
@@ -82,42 +85,41 @@ def dispatch_tool_call(name: str, arguments: str | dict[str, Any]) -> ToolResult
         args_obj = arguments
 
     if name == "render_pdf_page":
-        args = RenderPdfPageArgs.model_validate(args_obj)
-        img = render_pdf_page(pdf_path=Path(args.pdf_path), page=args.page, dpi=args.dpi)
-        out = Path(args.out_path)
+        render_args = RenderPdfPageArgs.model_validate(args_obj)
+        img = render_pdf_page(pdf_path=Path(render_args.pdf_path), page=render_args.page, dpi=render_args.dpi)
+        out = Path(render_args.out_path)
         out.parent.mkdir(parents=True, exist_ok=True)
         img.save(out, format="PNG")
         return ToolResult(message="rendered", data={"out_path": str(out)})
 
     if name == "crop_pdf_bbox":
-        args = CropPdfBboxArgs.model_validate(args_obj)
-        out = Path(args.out_path)
+        crop_args = CropPdfBboxArgs.model_validate(args_obj)
+        out = Path(crop_args.out_path)
         crop_pdf_bbox_to_png(
-            pdf_path=Path(args.pdf_path),
-            page=args.page,
-            bbox=args.bbox,
+            pdf_path=Path(crop_args.pdf_path),
+            page=crop_args.page,
+            bbox=crop_args.bbox,
             out_path=out,
-            dpi=args.dpi,
+            dpi=crop_args.dpi,
         )
         return ToolResult(message="cropped", data={"out_path": str(out)})
 
     if name == "purge_cache":
-        args = PurgeCacheArgs.model_validate(args_obj)
+        purge_args = PurgeCacheArgs.model_validate(args_obj)
         cache_root = Path(settings.cache_dir)
-        if args.mode == "all":
+        if purge_args.mode == "all":
             if cache_root.exists():
                 shutil.rmtree(cache_root)
             return ToolResult(message="purged all cache", data={"cache_dir": str(cache_root)})
-        if args.mode == "pdf":
+        if purge_args.mode == "pdf":
             uploads = cache_root / "uploads"
             if uploads.exists():
                 shutil.rmtree(uploads)
             return ToolResult(message="purged pdf cache", data={"path": str(uploads)})
-        if args.mode == "pages":
+        if purge_args.mode == "pages":
             pages_dir = cache_root / "pages"
             if pages_dir.exists():
                 shutil.rmtree(pages_dir)
             return ToolResult(message="purged pages cache", data={"path": str(pages_dir)})
 
     raise ValueError(f"Unknown tool: {name}")
-

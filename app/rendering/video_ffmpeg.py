@@ -18,9 +18,7 @@ def _run_ffmpeg(cmd: list[str]) -> None:
         raise RuntimeError(msg)
 
 
-def ffmpeg_image_audio_to_mp4(
-    image_path: Path, audio_path: Path, out_path: Path, fps: int = 30
-) -> None:
+def ffmpeg_image_audio_to_mp4(image_path: Path, audio_path: Path, out_path: Path, fps: int = 30) -> None:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     cmd = [
         "ffmpeg",

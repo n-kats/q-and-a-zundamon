@@ -1,0 +1,224 @@
+{% extends "base.html" %}
+{% block content %}
+  <h1 class="mono">{{ session_id }}</h1>
+  <p class="muted" style="margin-top:0;">シーン編集（revision {{ rev }}）</p>
+
+  {% if revisions %}
+    <p class="muted" style="margin:0 0 10px;">
+      切替:
+      {% for r in revisions %}
+        <a class="mono" href="/sessions/{{ session_id }}/scenes?rev={{ r }}">{{ r }}</a>
+        {% if not loop.last %} / {% endif %}
+      {% endfor %}
+    </p>
+  {% endif %}
+
+  <div class="row">
+    <div class="card" style="min-width: 360px;">
+      <h2 style="margin-top:0;">保存</h2>
+      <p class="muted" style="margin-top:0;">編集内容は「新しいrevision」として保存されます。</p>
+
+      <label>preview_until_scene_id</label>
+      <select id="preview-until" style="width: 100%; padding: 8px; border-radius: 8px; border: 1px solid #d1d5db;">
+        <option value="">（なし）</option>
+      </select>
+
+      <div style="height: 10px;"></div>
+      <form id="save-form" action="/sessions/{{ session_id }}/scenes/save" method="post">
+        <input type="hidden" name="script_json" id="script-json" value="" />
+        <button class="btn primary" type="submit">新しいrevisionとして保存</button>
+      </form>
+
+      <div class="sep"></div>
+      <a href="/sessions/{{ session_id }}?rev={{ rev }}">← セッションへ戻る</a>
+    </div>
+
+    <div class="card" style="flex: 1;">
+      <div style="display:flex; gap: 8px; align-items: center;">
+        <h2 style="margin:0;">シーン</h2>
+        <button class="btn" type="button" id="add-scene">+ 追加</button>
+      </div>
+      <p class="muted">speakerはVOICEVOX話者、body_texは全面TeXとして扱います。</p>
+
+      <div id="scenes"></div>
+    </div>
+  </div>
+
+  <template id="scene-template">
+    <div class="card scene" style="margin-top: 12px;">
+      <div style="display:flex; gap: 8px; align-items: center; justify-content: space-between;">
+        <div style="display:flex; gap: 8px; align-items: center;">
+          <strong class="mono scene-title">scene</strong>
+          <span class="muted mono scene-index"></span>
+        </div>
+        <div style="display:flex; gap: 6px; align-items: center;">
+          <button class="btn" type="button" data-action="up">↑</button>
+          <button class="btn" type="button" data-action="down">↓</button>
+          <button class="btn" type="button" data-action="delete">削除</button>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div>
+          <label>id</label>
+          <input type="text" class="scene-id mono" />
+        </div>
+        <div>
+          <label>speaker</label>
+          <select class="scene-speaker" style="width: 100%; padding: 8px; border-radius: 8px; border: 1px solid #d1d5db;">
+            {% for sp in speakers %}
+              <option value="{{ sp }}">{{ sp }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div>
+          <label>timing.pre_ms</label>
+          <input type="text" inputmode="numeric" class="scene-pre-ms mono" />
+        </div>
+        <div>
+          <label>timing.post_ms</label>
+          <input type="text" inputmode="numeric" class="scene-post-ms mono" />
+        </div>
+      </div>
+
+      <label>dialogue</label>
+      <textarea rows="4" class="scene-dialogue"></textarea>
+
+      <label>body_tex</label>
+      <textarea rows="6" class="scene-body-tex mono" style="white-space: pre;"></textarea>
+    </div>
+  </template>
+
+  <script>
+    const initialScript = {{ script | tojson }};
+
+    function q(el, sel) { return el.querySelector(sel); }
+    function qa(el, sel) { return Array.from(el.querySelectorAll(sel)); }
+
+    function normalizeId(id) {
+      return (id || "").trim();
+    }
+
+    function parseIntSafe(s, fallback) {
+      const n = Number.parseInt(String(s || "").trim(), 10);
+      return Number.isFinite(n) ? n : fallback;
+    }
+
+    function refreshSceneLabels() {
+      const scenesEl = document.getElementById("scenes");
+      qa(scenesEl, ".scene").forEach((sceneEl, idx) => {
+        q(sceneEl, ".scene-index").textContent = `#${idx + 1}`;
+      });
+    }
+
+    function refreshPreviewOptions() {
+      const select = document.getElementById("preview-until");
+      const current = select.value;
+      const ids = qa(document.getElementById("scenes"), ".scene-id").map((el) => normalizeId(el.value)).filter(Boolean);
+      const unique = Array.from(new Set(ids));
+
+      select.querySelectorAll("option").forEach((opt) => {
+        if (opt.value !== "") opt.remove();
+      });
+      unique.forEach((id) => {
+        const opt = document.createElement("option");
+        opt.value = id;
+        opt.textContent = id;
+        select.appendChild(opt);
+      });
+
+      if (unique.includes(current)) select.value = current;
+      else if (unique.includes(initialScript.segments?.preview_until_scene_id || "")) {
+        select.value = initialScript.segments.preview_until_scene_id;
+      } else {
+        select.value = "";
+      }
+    }
+
+    function addScene(scene) {
+      const tpl = document.getElementById("scene-template");
+      const sceneEl = tpl.content.firstElementChild.cloneNode(true);
+      q(sceneEl, ".scene-id").value = scene.id || "";
+      q(sceneEl, ".scene-speaker").value = scene.speaker || "zundamon";
+      q(sceneEl, ".scene-dialogue").value = scene.dialogue || "";
+      q(sceneEl, ".scene-body-tex").value = scene.body_tex || "";
+      q(sceneEl, ".scene-pre-ms").value = String(scene.timing?.pre_ms ?? 200);
+      q(sceneEl, ".scene-post-ms").value = String(scene.timing?.post_ms ?? 300);
+
+      qa(sceneEl, "button[data-action]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const action = btn.getAttribute("data-action");
+          if (action === "delete") {
+            sceneEl.remove();
+          } else if (action === "up") {
+            const prev = sceneEl.previousElementSibling;
+            if (prev) prev.before(sceneEl);
+          } else if (action === "down") {
+            const next = sceneEl.nextElementSibling;
+            if (next) next.after(sceneEl);
+          }
+          refreshSceneLabels();
+          refreshPreviewOptions();
+        });
+      });
+
+      qa(sceneEl, ".scene-id").forEach((el) => el.addEventListener("input", refreshPreviewOptions));
+
+      document.getElementById("scenes").appendChild(sceneEl);
+      refreshSceneLabels();
+      refreshPreviewOptions();
+    }
+
+    function buildScript() {
+      const sceneEls = qa(document.getElementById("scenes"), ".scene");
+      const scenes = sceneEls.map((sceneEl) => {
+        const id = normalizeId(q(sceneEl, ".scene-id").value);
+        const speaker = q(sceneEl, ".scene-speaker").value;
+        const dialogue = q(sceneEl, ".scene-dialogue").value || "";
+        const body_tex = q(sceneEl, ".scene-body-tex").value || "";
+        const pre_ms = parseIntSafe(q(sceneEl, ".scene-pre-ms").value, 200);
+        const post_ms = parseIntSafe(q(sceneEl, ".scene-post-ms").value, 300);
+        return { id, speaker, dialogue, body_tex, timing: { pre_ms, post_ms } };
+      });
+
+      const ids = scenes.map((s) => s.id).filter(Boolean);
+      const unique = new Set(ids);
+      if (ids.length !== unique.size) {
+        throw new Error("scene id が重複しています。");
+      }
+      if (ids.length !== scenes.length) {
+        throw new Error("scene id が空です。");
+      }
+
+      const previewUntil = document.getElementById("preview-until").value || null;
+      const script = {
+        paper: initialScript.paper,
+        assets: initialScript.assets || {},
+        scenes,
+        segments: { preview_until_scene_id: previewUntil },
+      };
+      return script;
+    }
+
+    document.getElementById("add-scene").addEventListener("click", () => {
+      addScene({ id: "", speaker: "zundamon", dialogue: "", body_tex: "", timing: { pre_ms: 200, post_ms: 300 } });
+    });
+
+    document.getElementById("save-form").addEventListener("submit", (e) => {
+      try {
+        const script = buildScript();
+        document.getElementById("script-json").value = JSON.stringify(script, null, 2);
+      } catch (err) {
+        e.preventDefault();
+        alert(err && err.message ? err.message : String(err));
+      }
+    });
+
+    // init
+    (initialScript.scenes || []).forEach(addScene);
+    refreshPreviewOptions();
+  </script>
+{% endblock %}

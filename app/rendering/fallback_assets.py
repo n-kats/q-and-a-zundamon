@@ -45,4 +45,3 @@ def write_silence_wav(
         wf.setsampwidth(sample_width_bytes)
         wf.setframerate(sample_rate)
         wf.writeframes(silence)
-

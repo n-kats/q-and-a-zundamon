@@ -38,4 +38,3 @@ def _fetch_arxiv_metadata_sync(arxiv_id: str) -> ArxivMetadata:
 
 async def fetch_arxiv_metadata(arxiv_id: str) -> ArxivMetadata:
     return await anyio.to_thread.run_sync(_fetch_arxiv_metadata_sync, arxiv_id)
-

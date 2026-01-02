@@ -24,4 +24,3 @@ def test_write_silence_wav_creates_valid_wav(tmp_path: Path) -> None:
         assert wf.getframerate() == 24000
         assert wf.getnchannels() == 1
         assert wf.getnframes() > 0
-

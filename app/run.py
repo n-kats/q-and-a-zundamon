@@ -5,7 +5,7 @@ import os
 import uvicorn
 from uvicorn.config import LOGGING_CONFIG
 
-from .config import settings
+from .core.config import load_settings
 
 
 def _env_bool(name: str, default: bool = False) -> bool:
@@ -16,6 +16,7 @@ def _env_bool(name: str, default: bool = False) -> bool:
 
 
 def main() -> None:
+    settings = load_settings()
     log_level = os.environ.get("APP_LOG_LEVEL", "warning")
     access_log_enabled = _env_bool("APP_ACCESS_LOG", default=True)
     log_config = dict(LOGGING_CONFIG)
@@ -26,7 +27,7 @@ def main() -> None:
     log_config["loggers"]["uvicorn.access"]["level"] = "INFO" if access_log_enabled else "WARNING"
 
     uvicorn.run(
-        "app.main:app",
+        "app.web.app:app",
         host="0.0.0.0",
         port=settings.app_port,
         reload=_env_bool("APP_RELOAD", default=False),

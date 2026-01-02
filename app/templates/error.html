@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block content %}
+  <div class="card" style="max-width: 860px;">
+    <h1 style="margin-top:0;">エラー</h1>
+    <p style="margin:0 0 10px;">status: <span class="mono">{{ status_code }}</span></p>
+    <pre class="mono" style="white-space: pre-wrap; margin:0; background:#f9fafb; border:1px solid #e5e7eb; padding:10px; border-radius:10px;">{{ detail }}</pre>
+    <div class="sep"></div>
+    <a class="btn" href="javascript:history.back()">戻る</a>
+    <a class="btn" href="/">sessionsへ</a>
+  </div>
+{% endblock %}
+

@@ -42,6 +42,27 @@
     </div>
   </div>
 
+  <div class="sep"></div>
+  <div class="card" style="max-width: 860px;">
+    <h2 style="margin-top:0;">メンテナンス</h2>
+    <form action="/cache/purge" method="post">
+      <label>キャッシュ削除</label>
+      <select name="mode" style="width:100%; padding:8px; border-radius:8px; border:1px solid #d1d5db;">
+        <option value="pdf">全PDF（アップロード/ダウンロード）</option>
+        <option value="pages">全ページ画像</option>
+        <option value="all">すべて</option>
+      </select>
+      <label style="font-weight: normal; margin-top: 10px;">
+        <input type="checkbox" name="confirm" value="yes" />
+        削除を実行する（確認）
+      </label>
+      <input type="hidden" name="return_to" value="/" />
+      <div style="height:10px"></div>
+      <button class="btn" type="submit">削除</button>
+      <p class="muted" style="margin-bottom:0;">※ `revisions/` 等の成果物は消しません。</p>
+    </form>
+  </div>
+
   <script>
     (function () {
       const urlEl = document.getElementById("paper-url");

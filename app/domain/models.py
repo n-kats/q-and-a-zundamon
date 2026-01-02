@@ -28,9 +28,7 @@ class PdfCropAsset(BaseModel):
     type: Literal["pdf_crop"]
     source: AssetSource
     page: int = Field(ge=1)
-    bbox: tuple[float, float, float, float] = Field(
-        description="[x0,y0,x1,y1] (0..1), origin top-left"
-    )
+    bbox: tuple[float, float, float, float] = Field(description="[x0,y0,x1,y1] (0..1), origin top-left")
     label: str | None = None
     number: str | None = None
 
@@ -68,4 +66,3 @@ class Script(BaseModel):
     assets: dict[str, Asset] = Field(default_factory=dict)
     scenes: list[Scene]
     segments: Segments = Field(default_factory=Segments)
-
