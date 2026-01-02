@@ -1,0 +1,71 @@
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+class PaperMeta(BaseModel):
+    title: str
+    authors: str
+    url: str
+
+
+class AssetSourceUrl(BaseModel):
+    kind: Literal["url"]
+    url: str
+
+
+class AssetSourceUpload(BaseModel):
+    kind: Literal["upload"]
+    file: str
+
+
+AssetSource = AssetSourceUrl | AssetSourceUpload
+
+
+class PdfCropAsset(BaseModel):
+    type: Literal["pdf_crop"]
+    source: AssetSource
+    page: int = Field(ge=1)
+    bbox: tuple[float, float, float, float] = Field(
+        description="[x0,y0,x1,y1] (0..1), origin top-left"
+    )
+    label: str | None = None
+    number: str | None = None
+
+
+class ImageAsset(BaseModel):
+    type: Literal["image"]
+    path: str
+
+
+Asset = PdfCropAsset | ImageAsset
+
+
+class Timing(BaseModel):
+    pre_ms: int = 200
+    post_ms: int = 300
+
+
+Speaker = Literal["zundamon", "metan", "tsumugi"]
+
+
+class Scene(BaseModel):
+    id: str
+    speaker: Speaker
+    dialogue: str
+    body_tex: str = ""
+    timing: Timing = Field(default_factory=Timing)
+
+
+class Segments(BaseModel):
+    preview_until_scene_id: str | None = None
+
+
+class Script(BaseModel):
+    paper: PaperMeta
+    assets: dict[str, Asset] = Field(default_factory=dict)
+    scenes: list[Scene]
+    segments: Segments = Field(default_factory=Segments)
+

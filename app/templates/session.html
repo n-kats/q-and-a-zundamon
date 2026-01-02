@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block content %}
+  <h1 class="mono">{{ session_id }}</h1>
+  <div class="row">
+    <div class="card" style="min-width: 420px;">
+      <h2 style="margin-top:0;">操作</h2>
+      <form action="/sessions/{{ session_id }}/render?preview=1" method="post">
+        <button class="btn" type="submit">プレビュー生成（模範解答前まで）</button>
+      </form>
+      <div style="height:10px"></div>
+      <form action="/sessions/{{ session_id }}/render" method="post">
+        <button class="btn primary" type="submit">最終生成</button>
+      </form>
+
+      <div class="sep"></div>
+      <h3 style="margin:0 0 8px;">生成物</h3>
+      <ul>
+        <li>preview: {% if preview_path %}<a href="/files/{{ preview_path }}">{{ preview_path }}</a>{% else %}<span class="muted">なし</span>{% endif %}</li>
+        <li>final: {% if final_path %}<a href="/files/{{ final_path }}">{{ final_path }}</a>{% else %}<span class="muted">なし</span>{% endif %}</li>
+      </ul>
+      <p class="muted" style="margin-bottom:0;">※ 初回はVOICEVOX/TeX/ffmpegで数十秒〜かかります。</p>
+    </div>
+
+    <div class="card" style="flex:1;">
+      <h2 style="margin-top:0;">台本（revision 1）</h2>
+      <p class="muted">`body_tex`は全面TeXとして扱います（危険なTeXは運用で注意）。</p>
+      <pre class="mono" style="white-space: pre-wrap;">{{ script_json }}</pre>
+    </div>
+  </div>
+{% endblock %}
+

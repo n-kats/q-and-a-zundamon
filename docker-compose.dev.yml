@@ -1,0 +1,12 @@
+services:
+  app:
+    # dev-only overrides
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
+    environment:
+      HOME: /workspace/_cache/home
+    command: >
+      bash -lc '
+      mkdir -p "${SESSIONS_DIR:-/workspace/_data/prod/storage}" _cache _cache/home;
+      uv sync;
+      APP_RELOAD=1 uv run python -m app.run
+      '

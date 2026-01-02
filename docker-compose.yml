@@ -1,0 +1,27 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    env_file:
+      - .env
+    ports:
+      - "${APP_HOST:-0.0.0.0}:${APP_PORT:-8000}:${APP_PORT:-8000}"
+    volumes:
+      - ./:/workspace
+    working_dir: /workspace
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
+    environment:
+      HOME: /workspace/_cache/home
+    depends_on:
+      - voicevox
+    command: >
+      bash -lc '
+      mkdir -p "${SESSIONS_DIR:-/workspace/_data/prod/storage}" _cache _cache/home;
+      uv sync --no-dev;
+      uv run python -m app.run
+      '
+
+  voicevox:
+    image: voicevox/voicevox_engine:cpu-latest
+    # NOTE: host port publish is optional; see docker-compose.voicevox-publish.yml

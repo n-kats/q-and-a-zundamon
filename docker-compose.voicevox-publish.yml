@@ -1,0 +1,4 @@
+services:
+  voicevox:
+    ports:
+      - "${VOICEVOX_PUBLISHED_HOST:-127.0.0.1}:${VOICEVOX_PUBLISHED_PORT:-50022}:50021"

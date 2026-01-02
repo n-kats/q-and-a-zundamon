@@ -1,0 +1,35 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from app.config import Settings
+from app.tools import pdf_tools
+
+
+def test_get_tool_specs_has_expected_names() -> None:
+    names = [t["function"]["name"] for t in pdf_tools.get_tool_specs()]
+    assert set(names) >= {"render_pdf_page", "crop_pdf_bbox", "purge_cache"}
+
+
+def test_dispatch_purge_cache_pdf(tmp_path: Path) -> None:
+    cache_dir = tmp_path / "_cache"
+    uploads = cache_dir / "uploads"
+    uploads.mkdir(parents=True)
+    (uploads / "dummy.txt").write_text("x", encoding="utf-8")
+
+    pdf_tools.settings = Settings(cache_dir=str(cache_dir))
+    res = pdf_tools.dispatch_tool_call("purge_cache", {"mode": "pdf"})
+    assert res.ok
+    assert not uploads.exists()
+
+
+def test_dispatch_purge_cache_all(tmp_path: Path) -> None:
+    cache_dir = tmp_path / "_cache"
+    (cache_dir / "uploads").mkdir(parents=True)
+    (cache_dir / "pages").mkdir(parents=True)
+
+    pdf_tools.settings = Settings(cache_dir=str(cache_dir))
+    res = pdf_tools.dispatch_tool_call("purge_cache", {"mode": "all"})
+    assert res.ok
+    assert not cache_dir.exists()
+

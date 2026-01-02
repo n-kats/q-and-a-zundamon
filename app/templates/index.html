@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block content %}
+  <h1>論文Q&Aずんだもん</h1>
+  <div class="row">
+    <div class="card" style="min-width: 380px;">
+      <h2 style="margin-top:0;">新規セッション</h2>
+      <form action="/sessions" method="post" enctype="multipart/form-data">
+        <label>論文URL（arXiv推奨）</label>
+        <input id="paper-url" type="text" name="url" placeholder="https://arxiv.org/abs/...." />
+
+        <label>論文PDF（URL指定時は不要）</label>
+        <input id="paper-pdf" type="file" name="pdf" accept="application/pdf" />
+
+        <div class="grid">
+          <div>
+            <label>論文タイトル</label>
+            <input id="paper-title" type="text" name="title" placeholder="（arXiv URLなら自動取得）" />
+          </div>
+          <div>
+            <label>著者</label>
+            <input id="paper-authors" type="text" name="authors" placeholder="（arXiv URLなら自動取得）" />
+          </div>
+        </div>
+
+        <div class="sep"></div>
+        <button class="btn primary" type="submit">作成</button>
+      </form>
+      <p class="muted" style="margin-bottom:0;">URLが入っている場合はPDFアップロードを無効化します。arXiv URLならタイトル/著者の自動取得も試みます。</p>
+    </div>
+
+    <div class="card" style="flex:1;">
+      <h2 style="margin-top:0;">セッション一覧</h2>
+      {% if sessions %}
+        <ul>
+          {% for sid in sessions %}
+            <li><a class="mono" href="/sessions/{{ sid }}">{{ sid }}</a></li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="muted">まだセッションがありません。</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const urlEl = document.getElementById("paper-url");
+      const pdfEl = document.getElementById("paper-pdf");
+      const titleEl = document.getElementById("paper-title");
+      const authorsEl = document.getElementById("paper-authors");
+
+      function looksLikeArxivUrl(url) {
+        try {
+          const u = new URL(url);
+          const host = (u.hostname || "").toLowerCase();
+          if (host !== "arxiv.org" && host !== "www.arxiv.org") return false;
+          return /^\/(abs|pdf)\/.+/.test(u.pathname || "");
+        } catch (e) {
+          return false;
+        }
+      }
+
+      function sync() {
+        const url = (urlEl.value || "").trim();
+        const hasUrl = url.length > 0;
+
+        pdfEl.disabled = hasUrl;
+        if (hasUrl) pdfEl.value = "";
+
+        const arxiv = looksLikeArxivUrl(url);
+        const needMeta = !arxiv;
+        titleEl.required = needMeta;
+        authorsEl.required = needMeta;
+
+        const needPdf = !hasUrl;
+        pdfEl.required = needPdf;
+      }
+
+      urlEl.addEventListener("input", sync);
+      pdfEl.addEventListener("change", function () {
+        if (pdfEl.files && pdfEl.files.length > 0) {
+          urlEl.value = "";
+        }
+        sync();
+      });
+      sync();
+    })();
+  </script>
+{% endblock %}

@@ -1,0 +1,19 @@
+services:
+  test:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    env_file:
+      - .env
+    volumes:
+      - ./:/workspace
+    working_dir: /workspace
+    user: "${APP_UID:-1000}:${APP_GID:-1000}"
+    environment:
+      HOME: /workspace/_cache/home
+    command: >
+      bash -lc '
+      mkdir -p _cache _cache/home;
+      uv sync --dev;
+      uv run pytest
+      '

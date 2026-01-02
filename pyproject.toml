@@ -1,0 +1,35 @@
+[project]
+name = "paper-qa-zundamon"
+version = "0.1.0"
+description = "論文Q&Aずんだもん"
+requires-python = ">=3.12"
+dependencies = [
+  "arxiv",
+  "fastapi",
+  "httpx",
+  "jinja2",
+  "pdf2image",
+  "pillow",
+  "pydantic",
+  "python-multipart",
+  "uvicorn[standard]",
+]
+
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["app*"]
+
+[tool.uv]
+dev-dependencies = [
+  "pytest",
+]
+
+[tool.uv.workspace]
+members = []
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
