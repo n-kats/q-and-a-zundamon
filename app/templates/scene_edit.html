@@ -24,20 +24,11 @@
     <div style="display:flex; gap: 8px; flex-wrap: wrap;">
       <button class="btn primary" type="button" data-save-mode="new">新しいrevisionとして保存</button>
       <button class="btn" type="button" data-save-mode="update">このrevisionを上書き</button>
-      <a class="btn" href="/sessions/{{ session_id }}/scenes?rev={{ rev }}">← シーン一覧へ戻る</a>
     </div>
     {% if not is_new %}
       <div style="display:flex; gap: 8px; flex-wrap: wrap; margin-top: 10px;">
         <form action="/sessions/{{ session_id }}/scenes/{{ scene.id }}/toggle?rev={{ rev }}" method="post" style="display:inline;">
           <button class="btn" type="submit">{% if scene.enabled %}無効化{% else %}有効化{% endif %}</button>
-        </form>
-        <form action="/sessions/{{ session_id }}/scenes/{{ scene.id }}/move?rev={{ rev }}" method="post" style="display:inline;">
-          <input type="hidden" name="direction" value="up" />
-          <button class="btn" type="submit">一つ上へ</button>
-        </form>
-        <form action="/sessions/{{ session_id }}/scenes/{{ scene.id }}/move?rev={{ rev }}" method="post" style="display:inline;">
-          <input type="hidden" name="direction" value="down" />
-          <button class="btn" type="submit">一つ下へ</button>
         </form>
         <a class="btn" href="/sessions/{{ session_id }}/scenes/new?rev={{ rev }}&before={{ scene.id }}">前にシーンを追加</a>
         <a class="btn" href="/sessions/{{ session_id }}/scenes/new?rev={{ rev }}&after={{ scene.id }}">後にシーンを追加</a>
@@ -53,31 +44,58 @@
   <div class="card">
     <h2 style="margin-top:0;">プレビュー</h2>
     <p class="muted" style="margin-top:0;">
-      ページ画像は、プレビュー/最終生成を実行済みの場合に表示されます（<span class="mono">revisions/{{ rev }}/build/slide_XXXX.png</span>）。
+      このページのプレビュー更新は、<b>保存（revision上書き）せず</b>に、編集中の内容からページ画像を生成します。
     </p>
-    {% if preview_status and preview_status.running %}
-      <p class="muted" style="margin: 0 0 10px;">プレビュー生成中…（{{ preview_status.done }}/{{ preview_status.total }}）</p>
-    {% endif %}
-    {% if not is_new %}
-      <form action="/sessions/{{ session_id }}/previews/generate" method="post" style="margin: 0 0 10px;">
-        <input type="hidden" name="rev" value="{{ rev }}" />
-        <input type="hidden" name="return_to" value="/sessions/{{ session_id }}/scenes/{{ scene.id }}/edit?rev={{ rev }}" />
-        <button class="btn" type="submit">プレビュー更新</button>
-      </form>
-    {% endif %}
-    {% if thumb_url %}
-      <a href="{{ thumb_url }}" target="_blank" rel="noreferrer">
-        <img
-          src="{{ thumb_url }}"
-          alt="slide preview"
-          style="width: 100%; max-height: 70vh; object-fit: contain; border-radius: 10px; border: 1px solid #e5e7eb; background: #f9fafb;"
-        />
-      </a>
-    {% else %}
-      <div style="width: 100%; height: 320px; border-radius: 10px; border: 1px dashed #d1d5db; display:flex; align-items:center; justify-content:center; background: #fafafa;">
-        <span class="muted">未生成</span>
-      </div>
-    {% endif %}
+    <p id="preview-displayed" class="muted" style="margin: 0 0 6px;">
+      表示中:
+      {% if thumb_url %}
+        revisionプレビュー（rev {{ rev }} /
+        {% if rev_preview and rev_preview.state == "ready" %}
+          最新
+        {% elif rev_preview and rev_preview.state == "stale" %}
+          古い
+        {% elif rev_preview and rev_preview.state == "missing" %}
+          未生成
+        {% else %}
+          -
+        {% endif %}
+        ）
+      {% else %}
+        -
+      {% endif %}
+    </p>
+    <p
+      id="preview-generating"
+      class="muted"
+      style="margin: 0 0 10px; {% if rev_preview and rev_preview.state == 'running' %}display:block;{% else %}display:none;{% endif %}"
+    >
+      {% if rev_preview and rev_preview.state == "running" %}
+        生成中: revisionプレビュー（{{ rev_preview.done }}/{{ rev_preview.total }}）
+      {% endif %}
+    </p>
+    <p
+      id="preview-progress"
+      class="muted"
+      style="margin: 0 0 10px; display:none;"
+    >
+    </p>
+    <button id="preview-btn" class="btn" type="button" style="margin: 0 0 10px;">プレビュー更新</button>
+    <div id="preview-container">
+      {% if thumb_url %}
+        <a id="preview-link" href="{{ thumb_url }}" target="_blank" rel="noreferrer">
+          <img
+            id="preview-img"
+            src="{{ thumb_url }}"
+            alt="slide preview"
+            style="width: 100%; max-height: 70vh; object-fit: contain; border-radius: 10px; border: 1px solid #e5e7eb; background: #f9fafb;"
+          />
+        </a>
+      {% else %}
+        <div id="preview-empty" style="width: 100%; height: 320px; border-radius: 10px; border: 1px dashed #d1d5db; display:flex; align-items:center; justify-content:center; background: #fafafa;">
+          <span class="muted">未生成</span>
+        </div>
+      {% endif %}
+    </div>
   </div>
 
   <div class="sep"></div>
@@ -136,7 +154,30 @@
             <span class="muted">無効だと動画生成でスキップ</span>
           </label>
         </div>
-        <div></div>
+        <div>
+          <label>タグ</label>
+          <select name="tag" style="width: 100%; padding: 8px; border-radius: 8px; border: 1px solid #d1d5db;">
+            <option value="" {% if not scene.tag %}selected{% endif %}>（なし）</option>
+            {% for t in scene_tags %}
+              <option value="{{ t.value }}" {% if t.value == scene.tag %}selected{% endif %}>{{ t.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div>
+          <label>右サイド（質問一覧カード）</label>
+          <label style="display:flex; align-items:center; gap:8px; margin-top: 6px;">
+            <input type="checkbox" name="show_sidebar_card" {% if scene.show_sidebar_card %}checked{% endif %} />
+            <span class="muted">OFFにすると右下カードを非表示</span>
+          </label>
+        </div>
+        <div>
+          <label>右上ラベル（短い語句）</label>
+          <input type="text" name="sidebar_headline" value="{{ scene.sidebar_headline or '' }}" placeholder="例: 今日の焦点 / まとめ / 注意" />
+          <div class="muted" style="margin-top: 6px;">空なら自動（タグ優先）</div>
+        </div>
       </div>
 
       <div class="grid">
@@ -195,5 +236,135 @@
     document.querySelectorAll("button[data-save-mode]").forEach((btn) => {
       btn.addEventListener("click", () => submitWithMode(btn.getAttribute("data-save-mode") || "new"));
     });
+
+    const previewAction = {{ preview_action | tojson }};
+    const revPreviewPoll = {% if rev_preview_poll %}true{% else %}false{% endif %};
+
+    function _bust(url, token) {
+      const sep = url.includes("?") ? "&" : "?";
+      return `${url}${sep}v=${encodeURIComponent(String(token || Date.now()))}`;
+    }
+
+    function _setPreviewProgress(text) {
+      const el = document.getElementById("preview-progress");
+      if (!el) return;
+      if (!text) {
+        el.style.display = "none";
+        el.textContent = "";
+        return;
+      }
+      el.style.display = "block";
+      el.textContent = text;
+    }
+
+    function _ensurePreviewElements() {
+      const container = document.getElementById("preview-container");
+      if (!container) return null;
+      let link = document.getElementById("preview-link");
+      let img = document.getElementById("preview-img");
+      if (link && img) return { link, img };
+
+      const empty = document.getElementById("preview-empty");
+      if (empty) empty.remove();
+
+      link = document.createElement("a");
+      link.id = "preview-link";
+      link.target = "_blank";
+      link.rel = "noreferrer";
+
+      img = document.createElement("img");
+      img.id = "preview-img";
+      img.alt = "slide preview";
+      img.style.width = "100%";
+      img.style.maxHeight = "70vh";
+      img.style.objectFit = "contain";
+      img.style.borderRadius = "10px";
+      img.style.border = "1px solid #e5e7eb";
+      img.style.background = "#f9fafb";
+
+      link.appendChild(img);
+      container.appendChild(link);
+      return { link, img };
+    }
+
+    const previewBtn = document.getElementById("preview-btn");
+    const previewDisplayed = document.getElementById("preview-displayed");
+    const previewGenerating = document.getElementById("preview-generating");
+
+    async function pollRevPreviewStatus() {
+      if (!previewGenerating) return;
+      try {
+        const resp = await fetch(`/sessions/{{ session_id }}/previews/status?rev={{ rev }}`, { cache: "no-store" });
+        if (!resp.ok) throw new Error(`status failed (${resp.status})`);
+        const data = await resp.json();
+        if (data && typeof data.done === "number" && typeof data.total === "number" && data.running) {
+          previewGenerating.style.display = "block";
+          previewGenerating.textContent = `生成中: revisionプレビュー（${data.done}/${data.total}）`;
+          setTimeout(pollRevPreviewStatus, 1200);
+          return;
+        }
+        previewGenerating.style.display = "none";
+      } catch (_err) {
+      }
+    }
+
+    async function generateDraftPreview() {
+      const form = document.getElementById("scene-form");
+      if (!form || !previewBtn) return;
+      previewBtn.disabled = true;
+      setStatus("info", "プレビュー更新を開始します…");
+      _setPreviewProgress("プレビュー生成中…");
+      if (previewGenerating) {
+        previewGenerating.style.display = "block";
+        previewGenerating.textContent = "生成中: 編集中プレビュー";
+      }
+      try {
+        const body = new URLSearchParams(new FormData(form));
+        const resp = await fetch(previewAction, {
+          method: "POST",
+          headers: { "accept": "application/json" },
+          body,
+        });
+        const data = await resp.json().catch(() => null);
+        if (!resp.ok) throw new Error((data && data.detail) ? data.detail : `preview failed (${resp.status})`);
+        const url = (data && data.png_url) ? data.png_url : null;
+        if (!url) throw new Error("preview response missing png_url");
+        const els = _ensurePreviewElements();
+        if (!els) return;
+        const { link, img } = els;
+
+        const busted = _bust(url, Date.now());
+        const pre = new Image();
+        pre.onload = () => {
+          img.src = busted;
+          link.href = busted;
+          _setPreviewProgress("");
+          setStatus("ok", "プレビューを更新しました。");
+          if (previewDisplayed) previewDisplayed.textContent = "表示中: 編集中プレビュー（未保存）";
+          if (previewGenerating) previewGenerating.style.display = "none";
+          previewBtn.disabled = false;
+        };
+        pre.onerror = () => {
+          img.src = busted;
+          link.href = busted;
+          _setPreviewProgress("");
+          setStatus("info", "プレビュー画像を読み込み中です（少し待って再表示してください）。");
+          if (previewDisplayed) previewDisplayed.textContent = "表示中: 編集中プレビュー（未保存）";
+          if (previewGenerating) previewGenerating.style.display = "none";
+          previewBtn.disabled = false;
+        };
+        pre.src = busted;
+      } catch (err) {
+        _setPreviewProgress("");
+        setStatus("error", err && err.message ? err.message : String(err));
+        if (previewGenerating) previewGenerating.style.display = "none";
+        previewBtn.disabled = false;
+      }
+    }
+
+    if (previewBtn) {
+      previewBtn.addEventListener("click", () => generateDraftPreview());
+    }
+    if (revPreviewPoll) setTimeout(pollRevPreviewStatus, 900);
   </script>
 {% endblock %}

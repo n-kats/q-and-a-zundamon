@@ -1,72 +1,138 @@
 {% extends "base.html" %}
 {% block content %}
-  <div class="card" style="display:flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 14px;">
-    <div>
-      <div class="mono" style="font-size: 14px; font-weight: 700;">{{ session_id }}</div>
-      <div class="muted" style="margin-top: 2px;">セッション</div>
-    </div>
-    <div style="display:flex; gap: 10px; align-items: center; flex-wrap: wrap;">
-      {% if revisions %}
-        <label style="margin: 0; font-weight: 600;">
-          revision
-          <select id="rev-select" style="margin-left: 6px; padding: 8px; border-radius: 8px; border: 1px solid #d1d5db;">
-            {% for r in revisions %}
-              <option value="{{ r }}" {% if r == rev %}selected{% endif %}>{{ r }}</option>
-            {% endfor %}
-          </select>
-        </label>
-      {% else %}
-        <span class="muted">revision {{ rev }}</span>
-      {% endif %}
-      <a class="btn" href="/">sessions</a>
-      <a class="btn" href="/sessions/{{ session_id }}/scenes?rev={{ rev }}">シーン一覧</a>
-    </div>
+  {% set latest_rev = (revisions[-1] if revisions else rev) %}
+  {% set header_label = "セッション" %}
+  {% set header_nav = [
+    {"label": "sessions", "href": "/"},
+    {"label": "シーン一覧", "href": "/sessions/" ~ session_id ~ "/scenes?rev=" ~ latest_rev},
+  ] %}
+  {% set rev_select_base_path = "/sessions/" ~ session_id %}
+  <div style="margin-bottom: 14px;">
+    {% include "_session_header.html" %}
   </div>
+
   <div class="two-pane" style="--sidebar-width: 420px;">
     <div class="card">
-      <h2 style="margin-top:0;">操作</h2>
-      <p style="margin:0 0 8px;">revision: <span class="mono">{{ rev }}</span></p>
+      <div style="display:flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+        <h2 style="margin:0;">生成</h2>
+        <div class="muted">revision <span class="mono">{{ rev }}</span></div>
+      </div>
 
-      <form action="/sessions/{{ session_id }}/render?preview=1&revision={{ rev }}" method="post">
-        <button class="btn" type="submit">プレビュー生成（模範解答前まで）</button>
-      </form>
-      <div style="height:10px"></div>
-      <form action="/sessions/{{ session_id }}/render?revision={{ rev }}" method="post">
-        <button class="btn primary" type="submit">最終生成</button>
-      </form>
-
-      <div style="height:10px"></div>
-      <a class="btn" href="/sessions/{{ session_id }}/scenes?rev={{ rev }}">シーン一覧</a>
+      <div style="display:flex; gap: 10px; flex-wrap: wrap; margin-top: 10px;">
+        <form action="/sessions/{{ session_id }}/render?preview=1&revision={{ rev }}" method="post" style="margin:0;">
+          <button class="btn" type="submit">{% if latest_preview_run and latest_preview_run.output_path %}質問・模範解答再生成{% else %}質問・模範解答生成{% endif %}</button>
+        </form>
+        <form action="/sessions/{{ session_id }}/render?revision={{ rev }}" method="post" style="margin:0;">
+          <button class="btn primary" type="submit">最終生成</button>
+        </form>
+        <a class="btn" href="/sessions/{{ session_id }}/scenes?rev={{ latest_rev }}">シーン一覧</a>
+      </div>
 
       <div class="sep"></div>
-      <h3 style="margin:0 0 8px;">生成物（直近）</h3>
-      {% if latest_run and latest_run.output_path %}
-        <p style="margin:0;"><a class="mono" href="/files/{{ latest_run.output_path }}">{{ latest_run.output_path }}</a></p>
+      <h3 style="margin:0 0 8px;">動画プレビュー</h3>
+      {% if latest_preview_run and latest_preview_run.output_path %}
+        <p style="margin:0 0 10px;"><a class="mono" href="/files/{{ latest_preview_run.output_path }}">{{ latest_preview_run.output_path }}</a></p>
+        <video controls preload="metadata" style="width: 100%; max-height: 45vh; border-radius: 10px; border: 1px solid #e5e7eb; background: #000;">
+          <source src="/files/{{ latest_preview_run.output_path }}" type="video/mp4" />
+        </video>
       {% else %}
-        <p class="muted" style="margin:0;">なし</p>
+        <p class="muted" style="margin:0;">動画未生成</p>
+        {% if first_scene_thumb_url %}
+          <div style="margin-top: 10px;">
+            <a href="{{ first_scene_thumb_url }}" target="_blank" rel="noreferrer">
+              <img src="{{ first_scene_thumb_url }}" alt="slide preview" style="width: 180px; height: 120px; object-fit: cover; border-radius: 10px; border: 1px solid #e5e7eb; max-width: 100%;" />
+            </a>
+            <div class="muted" style="margin-top: 6px; font-size: 12px;">代替表示: 1つ目のシーン</div>
+          </div>
+        {% endif %}
       {% endif %}
       <p class="muted" style="margin-bottom:0;">※ 初回はVOICEVOX/TeX/ffmpegで数十秒〜かかります。</p>
 
       <div class="sep"></div>
-      <h3 style="margin:0 0 8px;">キャッシュ削除</h3>
+      <h3 style="margin:0 0 8px;">解答例作成（固定プレースホルダ）</h3>
+      <p class="muted" style="margin-top:0;">質問→AI解答（固定）→投稿者解答の順で、<span class="mono">考慮時間</span>と<span class="mono">閉め</span>の間に追加します（新しいrevision）。</p>
+      <form action="/sessions/{{ session_id }}/qa/add" method="post" style="margin: 0;">
+        <input type="hidden" name="rev" value="{{ rev }}" />
+        <label>質問</label>
+        <textarea name="question" rows="3" style="white-space: pre-wrap;">（質問のプレースホルダ）</textarea>
+        <div style="display:flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px;">
+          <label style="margin: 0; font-weight: normal;">
+            <input id="toggle-ai-answer" type="checkbox" />
+            AI解答（固定）を表示
+          </label>
+        </div>
+        <div id="ai-answer-box" style="display:none; margin-top: 8px;">
+          <label>AI解答（固定）</label>
+          <textarea rows="4" readonly style="white-space: pre-wrap; background: #f9fafb;">（AI解答のプレースホルダ）
+結論: ...
+理由: ...
+注意点: ...</textarea>
+        </div>
+        <label>投稿者解答例</label>
+        <textarea name="author_answer" rows="5" placeholder="ここに投稿者の模範解答を書きます" style="white-space: pre-wrap;"></textarea>
+        <div style="height:10px"></div>
+        <button class="btn primary" type="submit">シーンに追加（新revision）</button>
+      </form>
+      <script>
+        const toggleAi = document.getElementById("toggle-ai-answer");
+        const aiBox = document.getElementById("ai-answer-box");
+        if (toggleAi && aiBox) {
+          const sync = () => {
+            aiBox.style.display = toggleAi.checked ? "block" : "none";
+          };
+          toggleAi.addEventListener("change", sync);
+          sync();
+        }
+
+        const qaForm = document.querySelector("form[action='/sessions/{{ session_id }}/qa/add']");
+        if (qaForm) {
+          qaForm.addEventListener("submit", (e) => {
+            const q = qaForm.querySelector("textarea[name='question']");
+            const a = qaForm.querySelector("textarea[name='author_answer']");
+            const qv = q ? (q.value || "").trim() : "";
+            const av = a ? (a.value || "").trim() : "";
+            if (!qv || !av) {
+              e.preventDefault();
+              alert("質問と投稿者解答例を入力してください。");
+            }
+          });
+        }
+      </script>
+
+      <div class="sep"></div>
+      <h3 style="margin:0 0 8px;">最終生成物（直近）</h3>
+      {% if latest_run and (not latest_run.preview) and latest_run.output_path %}
+        <p style="margin:0;"><a class="mono" href="/files/{{ latest_run.output_path }}">{{ latest_run.output_path }}</a></p>
+      {% else %}
+        <p class="muted" style="margin:0;">なし</p>
+      {% endif %}
+
+      <div class="sep"></div>
+      <h3 style="margin:0 0 8px;">削除（このセッションのみ）</h3>
+      <form action="/sessions/{{ session_id }}/previews/generate" method="post" style="margin: 0 0 10px;">
+        <input type="hidden" name="rev" value="{{ rev }}" />
+        <input type="hidden" name="return_to" value="/sessions/{{ session_id }}?rev={{ rev }}" />
+        <button class="btn" type="submit">スライドプレビュー再生成</button>
+      </form>
       <form action="/sessions/{{ session_id }}/previews/purge" method="post" style="margin: 0 0 10px;">
         <label style="font-weight: normal; margin-top: 6px;">
           <input type="checkbox" name="confirm" value="yes" />
-          全プレビュー画像を削除する（確認）
+          このrevisionのプレビュー削除（確認）
+        </label>
+        <input type="hidden" name="scope" value="rev" />
+        <input type="hidden" name="rev" value="{{ rev }}" />
+        <input type="hidden" name="return_to" value="/sessions/{{ session_id }}?rev={{ rev }}" />
+        <button class="btn" type="submit">削除</button>
+      </form>
+      <form action="/sessions/{{ session_id }}/previews/purge" method="post" style="margin: 0;">
+        <label style="font-weight: normal; margin-top: 6px;">
+          <input type="checkbox" name="confirm" value="yes" />
+          このセッションの全プレビュー画像を削除する（確認）
         </label>
         <input type="hidden" name="scope" value="all" />
         <input type="hidden" name="rev" value="{{ rev }}" />
         <input type="hidden" name="return_to" value="/sessions/{{ session_id }}?rev={{ rev }}" />
         <button class="btn" type="submit">全プレビュー削除</button>
-      </form>
-      <form action="/cache/purge" method="post">
-        <label style="font-weight: normal; margin-top: 6px;">
-          <input type="checkbox" name="confirm" value="yes" />
-          全PDFを削除する（確認）
-        </label>
-        <input type="hidden" name="mode" value="pdf" />
-        <input type="hidden" name="return_to" value="/sessions/{{ session_id }}?rev={{ rev }}" />
-        <button class="btn" type="submit">全PDF削除</button>
       </form>
     </div>
 
@@ -107,21 +173,8 @@
 
       <div class="sep"></div>
       <h2 style="margin-top:0;">台本（revision {{ rev }}）</h2>
-      <p class="muted">`body_tex`は全面TeXとして扱います（危険なTeXは運用で注意）。</p>
-      <form action="/sessions/{{ session_id }}/revisions" method="post">
-        <textarea class="mono" name="script_json" rows="16" style="white-space: pre; font-size: 12px;">{{ script_json }}</textarea>
-        <div style="height:10px"></div>
-        <button class="btn" type="submit">新しいrevisionとして保存</button>
-      </form>
+      <p class="muted">レビュー用表示のみ（このページでは編集しません）。</p>
+      <textarea class="mono" rows="16" readonly style="white-space: pre; font-size: 12px; background: #f9fafb;">{{ script_json }}</textarea>
     </div>
   </div>
-  <script>
-    const revSelect = document.getElementById("rev-select");
-    if (revSelect) {
-      revSelect.addEventListener("change", () => {
-        const v = revSelect.value;
-        window.location.assign(`/sessions/{{ session_id }}?rev=${encodeURIComponent(v)}`);
-      });
-    }
-  </script>
 {% endblock %}

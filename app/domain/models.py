@@ -48,12 +48,17 @@ class Timing(BaseModel):
 
 Speaker = Literal["zundamon", "metan", "tsumugi"]
 
+SceneTag = Literal["導入", "概要", "考慮時間", "模範解答", "閉め"]
+
 
 class Scene(BaseModel):
     id: str
+    tag: SceneTag | None = None
     left_character: Speaker | None = None
     right_character: Speaker | None = None
     enabled: bool = True
+    show_sidebar_card: bool = True
+    sidebar_headline: str = ""
     speaker: Speaker
     dialogue: str
     body_tex: str = ""
@@ -70,5 +75,6 @@ class Segments(BaseModel):
 class Script(BaseModel):
     paper: PaperMeta
     assets: dict[str, Asset] = Field(default_factory=dict)
+    questions: list[str] = Field(default_factory=list)
     scenes: list[Scene]
     segments: Segments = Field(default_factory=Segments)

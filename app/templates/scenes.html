@@ -1,59 +1,33 @@
 {% extends "base.html" %}
 {% block content %}
-  <div class="card" style="display:flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap;">
-    <div>
-      <div class="mono" style="font-size: 14px; font-weight: 700;">{{ session_id }}</div>
-      <div class="muted" style="margin-top: 2px;">シーン一覧</div>
-    </div>
-    <div style="display:flex; gap: 10px; align-items: center; flex-wrap: wrap;">
-      {% if revisions %}
-        <label style="margin: 0; font-weight: 600;">
-          revision
-          <select id="rev-select" style="margin-left: 6px; padding: 8px; border-radius: 8px; border: 1px solid #d1d5db;">
-            {% for r in revisions %}
-              <option value="{{ r }}" {% if r == rev %}selected{% endif %}>{{ r }}</option>
-            {% endfor %}
-          </select>
-        </label>
-      {% else %}
-        <span class="muted">revision {{ rev }}</span>
-      {% endif %}
-      <a class="btn" href="/">sessions</a>
-      <a class="btn" href="/sessions/{{ session_id }}?rev={{ rev }}">セッション</a>
-    </div>
-    <div class="muted" style="flex-basis: 100%;">
-      {% if preview_status and preview_status.running %}
-        プレビュー生成中…（{{ preview_status.done }}/{{ preview_status.total }}）
-      {% else %}
-        プレビューは revision 保存時 / このページ表示時に自動生成されます。
-      {% endif %}
-    </div>
-    <div style="flex-basis: 100%; display:flex; gap: 10px; align-items:center; flex-wrap: wrap;">
-      <form action="/sessions/{{ session_id }}/previews/purge" method="post" style="display:flex; gap: 10px; align-items:center; flex-wrap: wrap; margin: 0;">
-        <input type="hidden" name="scope" value="rev" />
-        <input type="hidden" name="rev" value="{{ rev }}" />
-        <input type="hidden" name="return_to" value="/sessions/{{ session_id }}/scenes?rev={{ rev }}" />
-        <label style="margin: 0; font-weight: normal;">
-          <input type="checkbox" name="confirm" value="yes" />
-          このrevisionのプレビュー削除（確認）
-        </label>
-        <button class="btn" type="submit">削除</button>
-      </form>
-    </div>
-  </div>
+  {% set header_label = "シーン一覧" %}
+  {% set header_nav = [
+    {"label": "sessions", "href": "/"},
+    {"label": "セッション", "href": "/sessions/" ~ session_id ~ "?rev=" ~ rev},
+  ] %}
+  {% set rev_select_base_path = "/sessions/" ~ session_id ~ "/scenes" %}
+  {% set header_actions_template = "_header_actions_scenes.html" %}
+  {% include "_session_header.html" %}
 
   <div class="sep"></div>
 
   {% if scenes %}
-    <div class="cards">
+    <div class="cards" id="scene-cards">
       {% for s in scenes %}
-        <div class="card" style="margin:0;">
+        <div class="card" style="margin:0;" data-scene-id="{{ s.id }}">
           <div style="display:flex; gap: 12px; flex-wrap: wrap;">
             <div style="width: 180px; max-width: 100%;">
               {% if s.thumb_url %}
-                <a href="{{ s.thumb_url }}" target="_blank" rel="noreferrer">
+                <button
+                  class="thumb-btn"
+                  type="button"
+                  data-action="thumb-open"
+                  data-thumb="{{ s.thumb_url }}"
+                  aria-label="プレビューを拡大表示"
+                  style="padding: 0; border: none; background: transparent; cursor: zoom-in;"
+                >
                   <img src="{{ s.thumb_url }}" alt="slide preview" style="width: 180px; height: 120px; object-fit: cover; border-radius: 10px; border: 1px solid #e5e7eb; max-width: 100%;" />
-                </a>
+                </button>
               {% else %}
                 <div style="width: 180px; height: 120px; max-width: 100%; border-radius: 10px; border: 1px dashed #d1d5db; display:flex; align-items:center; justify-content:center;">
                   {% if preview_status and preview_status.running %}
@@ -67,7 +41,10 @@
             <div style="flex: 1; min-width: 240px;">
               <div style="display:flex; gap: 8px; align-items: baseline; flex-wrap: wrap;">
                 <strong class="mono">{{ s.id }}</strong>
-                <span class="muted">#{{ s.index }}</span>
+                <span class="muted" data-scene-index>#{{ s.index }}</span>
+                {% if s.tag %}
+                  <span class="muted" style="border: 1px solid #e5e7eb; padding: 2px 8px; border-radius: 999px; background: #f9fafb;">{{ s.tag }}</span>
+                {% endif %}
                 <span class="muted">{{ s.speaker_label }}</span>
                 {% if not s.enabled %}
                   <span class="muted" style="color:#b91c1c;">無効</span>
@@ -80,14 +57,8 @@
                 <form action="/sessions/{{ session_id }}/scenes/{{ s.id }}/toggle?rev={{ rev }}" method="post" style="display:inline;">
                   <button class="btn" type="submit">{% if s.enabled %}無効化{% else %}有効化{% endif %}</button>
                 </form>
-                <form action="/sessions/{{ session_id }}/scenes/{{ s.id }}/move?rev={{ rev }}" method="post" style="display:inline;">
-                  <input type="hidden" name="direction" value="up" />
-                  <button class="btn" type="submit">一つ上へ</button>
-                </form>
-                <form action="/sessions/{{ session_id }}/scenes/{{ s.id }}/move?rev={{ rev }}" method="post" style="display:inline;">
-                  <input type="hidden" name="direction" value="down" />
-                  <button class="btn" type="submit">一つ下へ</button>
-                </form>
+                <button class="btn" type="button" data-action="move" data-direction="up">一つ前へ</button>
+                <button class="btn" type="button" data-action="move" data-direction="down">一つ後ろへ</button>
                 <a class="btn" href="/sessions/{{ session_id }}/scenes/new?rev={{ rev }}&before={{ s.id }}">前に追加</a>
                 <a class="btn" href="/sessions/{{ session_id }}/scenes/new?rev={{ rev }}&after={{ s.id }}">後に追加</a>
                 <form action="/sessions/{{ session_id }}/scenes/{{ s.id }}/delete?rev={{ rev }}" method="post" style="display:inline;" onsubmit="return confirm('このシーンを削除しますか？');">
@@ -106,31 +77,173 @@
     </div>
   {% endif %}
 
+  <div
+    id="thumb-modal"
+    aria-hidden="true"
+    style="position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: 18px; background: rgba(0,0,0,0.65); z-index: 9999;"
+  >
+    <div style="width: min(1200px, 100%);">
+      <div style="display:flex; justify-content: flex-end; margin-bottom: 10px;">
+        <button class="btn" type="button" id="thumb-modal-close">閉じる</button>
+      </div>
+      <img
+        id="thumb-modal-img"
+        src=""
+        alt="slide preview"
+        style="width: 100%; max-height: 85vh; object-fit: contain; border-radius: 12px; border: 1px solid rgba(255,255,255,0.15); background: #111;"
+      />
+    </div>
+  </div>
+
   <script>
-    const revSelect = document.getElementById("rev-select");
-    if (revSelect) {
-      revSelect.addEventListener("change", () => {
-        const v = revSelect.value;
-        window.location.assign(`/sessions/{{ session_id }}/scenes?rev=${encodeURIComponent(v)}`);
+    const sceneCards = document.getElementById("scene-cards");
+    const saveForm = document.getElementById("scene-order-save-form");
+    const saveBtn = document.getElementById("scene-order-save-btn");
+    const saveOrderJson = saveForm ? saveForm.querySelector("input[name='order_json']") : null;
+    const dirtyBadge = document.getElementById("scene-order-dirty");
+    let initialOrder = [];
+
+    function getCurrentOrder() {
+      if (!sceneCards) return [];
+      return Array.from(sceneCards.querySelectorAll("[data-scene-id]"))
+        .map((el) => el.getAttribute("data-scene-id") || "")
+        .filter((x) => !!x);
+    }
+
+    initialOrder = getCurrentOrder();
+
+    function updateIndexes() {
+      if (!sceneCards) return;
+      const cards = Array.from(sceneCards.querySelectorAll("[data-scene-id]"));
+      cards.forEach((card, idx) => {
+        const el = card.querySelector("[data-scene-index]");
+        if (el) el.textContent = `#${idx + 1}`;
       });
     }
 
-    async function pollPreviewStatus() {
-      try {
-        const resp = await fetch(`/sessions/{{ session_id }}/previews/status?rev={{ rev }}`);
-        if (!resp.ok) return;
-        const data = await resp.json();
-        if (data && data.running) {
-          setTimeout(pollPreviewStatus, 1200);
-        } else if (data && data.total && data.done === data.total) {
-          window.location.reload();
-        }
-      } catch (_e) {
+    function isDirty() {
+      const now = getCurrentOrder();
+      if (now.length !== initialOrder.length) return true;
+      for (let i = 0; i < now.length; i++) {
+        if (now[i] !== initialOrder[i]) return true;
       }
+      return false;
     }
-    {% if preview_poll %}
-      setTimeout(pollPreviewStatus, 1200);
-    {% endif %}
+
+    function syncDirtyUi() {
+      const dirty = isDirty();
+      if (saveBtn) saveBtn.disabled = !dirty;
+      if (dirtyBadge) dirtyBadge.style.display = dirty ? "inline" : "none";
+      window.__codexConfirmNavigate = () => {
+        if (!isDirty()) return true;
+        return confirm("並び替えが未保存です。破棄して移動しますか？");
+      };
+    }
+
+    function moveSceneCard(btn) {
+      if (!sceneCards) return;
+      const dir = btn.getAttribute("data-direction") || "";
+      const card = btn.closest("[data-scene-id]");
+      if (!card) return;
+      const sibling = dir === "up" ? card.previousElementSibling : card.nextElementSibling;
+      if (!sibling) return;
+      if (dir === "up") {
+        sceneCards.insertBefore(card, sibling);
+      } else {
+        sceneCards.insertBefore(sibling, card);
+      }
+      updateIndexes();
+      syncDirtyUi();
+    }
+
+    document.querySelectorAll("button[data-action='move']").forEach((btn) => {
+      btn.addEventListener("click", () => moveSceneCard(btn));
+    });
+
+    if (saveForm) {
+      saveForm.addEventListener("submit", () => {
+        if (!saveOrderJson) return;
+        saveOrderJson.value = JSON.stringify(getCurrentOrder());
+      });
+    }
+
+    document.addEventListener(
+      "click",
+      (e) => {
+        if (!isDirty()) return;
+        const a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
+        if (!a) return;
+        if (a.getAttribute("href") === "#" || a.getAttribute("href") === "") return;
+        if (e.defaultPrevented) return;
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target === "_blank") return;
+        if (!confirm("並び替えが未保存です。破棄して移動しますか？")) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      },
+      true,
+    );
+
+    document.addEventListener(
+      "submit",
+      (e) => {
+        if (!isDirty()) return;
+        const form = e.target;
+        if (!form || form === saveForm) return;
+        if (!confirm("並び替えが未保存です。破棄して移動しますか？")) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      },
+      true,
+    );
+
+    window.addEventListener("beforeunload", (e) => {
+      if (!isDirty()) return;
+      e.preventDefault();
+      e.returnValue = "";
+    });
+
+    syncDirtyUi();
+
+    const thumbModal = document.getElementById("thumb-modal");
+    const thumbModalImg = document.getElementById("thumb-modal-img");
+    const thumbModalClose = document.getElementById("thumb-modal-close");
+
+    function openThumbModal(url) {
+      if (!thumbModal || !thumbModalImg) return;
+      thumbModalImg.src = url || "";
+      thumbModal.style.display = "flex";
+      thumbModal.setAttribute("aria-hidden", "false");
+      document.body.style.overflow = "hidden";
+    }
+
+    function closeThumbModal() {
+      if (!thumbModal || !thumbModalImg) return;
+      thumbModal.style.display = "none";
+      thumbModal.setAttribute("aria-hidden", "true");
+      thumbModalImg.src = "";
+      document.body.style.overflow = "";
+    }
+
+    if (thumbModal) {
+      thumbModal.addEventListener("click", (e) => {
+        if (e.target === thumbModal) closeThumbModal();
+      });
+    }
+    if (thumbModalClose) {
+      thumbModalClose.addEventListener("click", closeThumbModal);
+    }
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeThumbModal();
+    });
+
+    document.querySelectorAll("button[data-action='thumb-open']").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const url = btn.getAttribute("data-thumb") || "";
+        if (url) openThumbModal(url);
+      });
+    });
 
     function setCardStatus(card, kind, message) {
       let el = card.querySelector("[data-status]");

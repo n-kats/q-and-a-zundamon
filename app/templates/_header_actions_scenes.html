@@ -1,0 +1,15 @@
+<div style="display:flex; gap: 10px; align-items: center; flex-wrap: wrap; flex-basis: 100%;">
+  <form
+    id="scene-order-save-form"
+    action="/sessions/{{ session_id }}/scenes/reorder/save"
+    method="post"
+    style="display:inline;"
+  >
+    <input type="hidden" name="rev" value="{{ rev }}" />
+    <input type="hidden" name="mode" value="new" />
+    <input type="hidden" name="order_json" value="" />
+    <button class="btn primary" type="submit" id="scene-order-save-btn" disabled>操作結果を保存</button>
+  </form>
+  <span id="scene-order-dirty" class="muted" style="display:none; color:#b45309;">並び替え未保存</span>
+  <span class="muted">プレビューは revision 保存時 / このページ表示時に自動生成されます。</span>
+</div>

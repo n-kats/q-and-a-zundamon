@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from app.domain.models import Script
 from app.rendering.tex_beamer import write_beamer_tex
 
@@ -24,4 +26,11 @@ def test_write_beamer_tex_includes_speaker_face_asset(tmp_path) -> None:
     out = tmp_path / "slides.tex"
     write_beamer_tex(script, tex_path=out)
     tex = out.read_text(encoding="utf-8")
-    assert r"\BottomBar{metan_sakamoto_ahiru}{tsumugi_sakamoto_ahiru}{ZundaGreen}{hello}{zundamon_sakamoto_ahiru}" in tex
+    assert re.search(
+        r"\\DialogueBar\{[\s\S]*?ZundaGreen[\s\S]*?\}"
+        r"\{[\s\S]*?hello[\s\S]*?\}"
+        r"\{[\s\S]*?metan_sakamoto_ahiru[\s\S]*?\}"
+        r"\{[\s\S]*?tsumugi_sakamoto_ahiru[\s\S]*?\}",
+        tex,
+    )
+    assert r"\reflectbox" in tex

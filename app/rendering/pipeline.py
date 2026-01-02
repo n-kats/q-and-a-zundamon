@@ -57,6 +57,83 @@ def stage_assets_for_tex(revision_assets_dir: Path, build_assets_dir: Path) -> N
         shutil.copy2(src, build_assets_dir / src.name)
 
 
+def render_scene_preview_png(
+    paths: SessionPaths,
+    revision: int,
+    *,
+    script: Script,
+    scene: Scene,
+    cache_dir: str | Path,
+    assets_store_dir: str | Path,
+    assets_registry_path: str | Path,
+    work_dir: Path,
+    out_png_path: Path,
+) -> None:
+    work_dir.mkdir(parents=True, exist_ok=True)
+    out_png_path.parent.mkdir(parents=True, exist_ok=True)
+
+    registry = load_assets_registry(assets_registry_path)
+    registry_by_name = index_assets_registry_by_name(registry)
+
+    updated_assets = dict(script.assets)
+    needed_face_asset_names: set[str] = {speaker_face_asset_name(scene.speaker)}
+    if scene.left_character is not None:
+        needed_face_asset_names.add(speaker_face_asset_name(scene.left_character))
+    if scene.right_character is not None:
+        needed_face_asset_names.add(speaker_face_asset_name(scene.right_character))
+
+    for name in sorted(needed_face_asset_names):
+        if name not in registry_by_name:
+            raise ValueError(f"missing face asset in assets registry: {name}")
+        _, item = registry_by_name[name]
+        updated_assets.setdefault(name, ImageAsset(type="image", path=item.path))
+
+    script = script.model_copy(update={"assets": updated_assets})
+
+    rev_dir = paths.revision_dir(revision)
+    revision_assets_dir = rev_dir / "assets"
+    revision_assets_dir.mkdir(parents=True, exist_ok=True)
+
+    uploaded_pdf = Path(cache_dir) / "uploads" / paths.session_id / "paper.pdf"
+
+    for name, asset in script.assets.items():
+        asset_png_path = revision_assets_dir / f"{name}.png"
+        if asset_png_path.exists():
+            continue
+        if isinstance(asset, PdfCropAsset):
+            try:
+                crop_pdf_bbox_to_png(
+                    pdf_path=uploaded_pdf,
+                    page=asset.page,
+                    bbox=asset.bbox,
+                    out_path=asset_png_path,
+                )
+            except Exception as e:
+                write_dummy_png(asset_png_path, text=f"PDF asset failed: {name}\n{e}")
+        elif isinstance(asset, ImageAsset):
+            assets_root = Path(assets_store_dir).resolve()
+            src_path = Path(asset.path)
+            if not src_path.is_absolute():
+                src_path = (Path.cwd() / src_path).resolve()
+            else:
+                src_path = src_path.resolve()
+            if assets_root not in src_path.parents and src_path != assets_root:
+                raise ValueError(f"image asset path must be under {assets_root}: {src_path}")
+            if src_path.exists():
+                shutil.copy2(src_path, asset_png_path)
+            else:
+                write_dummy_png(asset_png_path, text=f"Missing asset: {name}\n{src_path}")
+
+    tex_path = work_dir / "slides.tex"
+    stage_assets_for_tex(revision_assets_dir, work_dir / "assets")
+    script_for_render = script.model_copy(update={"scenes": [scene]})
+
+    write_beamer_tex(script_for_render, tex_path=tex_path)
+    pdf_path = compile_lualatex(tex_path=tex_path, out_dir=work_dir)
+    img = render_pdf_page(pdf_path=pdf_path, page=1, dpi=200)
+    img.save(out_png_path, format="PNG")
+
+
 async def render_session_revision(
     paths: SessionPaths,
     revision: int,

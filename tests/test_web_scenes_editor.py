@@ -91,6 +91,21 @@ async def test_scene_edit_renders(tmp_path: Path) -> None:
 
 
 @pytest.mark.anyio
+async def test_session_defaults_to_latest_revision(tmp_path: Path) -> None:
+    settings = _settings(tmp_path)
+    session_id = "20250101-000000-ABCDEF"
+    paths = get_session_paths(session_id, settings=settings)
+    ensure_session_dirs(paths)
+    _write_script(Path(settings.sessions_dir), session_id, revision=1)
+    _write_script(Path(settings.sessions_dir), session_id, revision=2)
+
+    app = create_app(settings)
+    status, _, body = await asgi_request(app, method="GET", url=f"/sessions/{session_id}")
+    assert status == 200
+    assert b'option value="2" selected' in body
+
+
+@pytest.mark.anyio
 async def test_scenes_save_creates_new_revision(tmp_path: Path) -> None:
     settings = _settings(tmp_path)
     session_id = "20250101-000000-ABCDEF"

@@ -4,7 +4,8 @@
 - `app/`: FastAPIアプリ本体。Beamer/LuaLaTeX→PDF→画像→ffmpegの動画生成と、tool-call用ローカルツールを含む。
   - `app/rendering/`: PDF/画像処理、TeX生成、VOICEVOX連携、ffmpeg連携。
   - `app/tools/`: tool-call（関数呼び出し）向けのスキーマ定義とディスパッチ。
-  - `app/templates/`: 最小GUIのJinja2テンプレート。
+- `app/templates/`: 最小GUIのJinja2テンプレート。
+  - `app/templates/tex/`: LaTeX（Beamer）生成用のJinja2テンプレート。
 - `tests/`: 単体テスト（純粋ロジック中心）。
 - `docker/`: コンテナビルド（`docker/Dockerfile`）。
 - `docs/`: 仕様・設計ノート。

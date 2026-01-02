@@ -37,7 +37,8 @@ from ..core.sessions import (
     next_revision_number,
     SessionPaths,
 )
-from ..domain.models import Scene, Script, Timing
+from ..domain.models import Scene, SceneTag, Script, Timing
+from ..domain.scene_order import reorder_scenes_by_ids
 from ..domain.validation import validate_script_for_render
 from ..integrations.arxiv_api import fetch_arxiv_metadata
 from ..paper_url import extract_arxiv_id
@@ -74,6 +75,13 @@ def create_app(settings: Settings) -> FastAPI:
         {"value": "tsumugi", "label": "春日部つむぎ"},
     ]
     SPEAKER_LABEL = {s["value"]: s["label"] for s in SPEAKERS}
+    SCENE_TAGS: list[dict[str, str]] = [
+        {"value": "導入", "label": "導入"},
+        {"value": "概要", "label": "概要"},
+        {"value": "考慮時間", "label": "考慮時間"},
+        {"value": "模範解答", "label": "模範解答"},
+        {"value": "閉め", "label": "閉め"},
+    ]
 
     @app.exception_handler(HTTPException)
     async def _http_exception_handler(request: Request, exc: HTTPException) -> Response:
@@ -196,15 +204,52 @@ def create_app(settings: Settings) -> FastAPI:
         return RedirectResponse(url=f"/sessions/{session_id}", status_code=303)
 
     @app.get("/sessions/{session_id}", response_class=HTMLResponse)
-    async def view_session(request: Request, session_id: str, rev: int = 1) -> HTMLResponse:
+    async def view_session(
+        request: Request,
+        background_tasks: BackgroundTasks,
+        session_id: str,
+        rev: int | None = None,
+    ) -> HTMLResponse:
         paths = get_session_paths(session_id, settings=settings)
+        ensure_session_dirs(paths)
         revisions = list_revisions(paths)
-        if revisions and rev not in revisions:
-            rev = revisions[-1]
+        if rev is None:
+            rev = revisions[-1] if revisions else 1
+        rev, revisions = _resolve_revision(paths, rev)
+
         script_path = paths.revision_dir(rev) / "script.json"
         script_json = script_path.read_text(encoding="utf-8") if script_path.exists() else ""
+
+        preview_poll = _needs_thumb_generation(paths, rev)
+        await _schedule_revision_thumbs(background_tasks, paths=paths, rev=rev)
+        preview_status = _read_thumb_status(paths, rev)
+        preview_poll = preview_poll or bool(preview_status.get("running"))
+
         runs = list_runs(paths, limit=10)
         latest_run = runs[0] if runs else None
+        latest_preview_run = next(
+            (
+                r
+                for r in runs
+                if (
+                    r.status == "succeeded"
+                    and r.preview
+                    and r.output_path
+                    and int(r.revision) == int(rev)
+                )
+            ),
+            None,
+        )
+        first_scene_thumb_url = _slide_thumb_url(paths, rev, 1)
+        run_status = None
+        if latest_run is not None and latest_run.status == "running":
+            run_status = {
+                "running": True,
+                "run_id": latest_run.run_id,
+                "preview": bool(latest_run.preview),
+                "revision": int(latest_run.revision),
+                "log_url": f"/files/{_safe_relpath(run_log_path(paths, latest_run.run_id))}",
+            }
         return templates.TemplateResponse(
             request,
             "session.html",
@@ -216,6 +261,12 @@ def create_app(settings: Settings) -> FastAPI:
                 "script_json": script_json,
                 "runs": [r.model_dump() for r in runs],
                 "latest_run": latest_run.model_dump() if latest_run is not None else None,
+                "latest_preview_run": latest_preview_run.model_dump() if latest_preview_run is not None else None,
+                "first_scene_thumb_url": first_scene_thumb_url,
+                "run_status": run_status,
+                "run_poll": bool(run_status),
+                "preview_status": preview_status,
+                "preview_poll": preview_poll,
                 "latest_run_json_path": (
                     _safe_relpath(run_json_path(paths, latest_run.run_id)) if latest_run is not None else None
                 ),
@@ -271,6 +322,37 @@ def create_app(settings: Settings) -> FastAPI:
             return None
         return f"/files/{_safe_relpath(thumb_path)}"
 
+    def _rev_preview_view(paths: SessionPaths, rev: int) -> tuple[dict, bool]:
+        script_path = paths.revision_dir(rev) / "script.json"
+        current_mtime_ns = script_path.stat().st_mtime_ns if script_path.exists() else None
+        status = _read_thumb_status(paths, rev)
+        running = bool(status.get("running"))
+        done = int(status.get("done") or 0)
+        total = int(status.get("total") or 0)
+        status_mtime_ns = status.get("script_mtime_ns")
+        status_mtime_ns = int(status_mtime_ns) if isinstance(status_mtime_ns, (int, float, str)) and str(status_mtime_ns).isdigit() else None
+
+        if running:
+            state = "running"
+        elif total and done == total and current_mtime_ns is not None and status_mtime_ns == current_mtime_ns:
+            state = "ready"
+        elif done == 0:
+            state = "missing"
+        else:
+            state = "stale"
+
+        return (
+            {
+                "state": state,
+                "running": running,
+                "done": done,
+                "total": total,
+                "status_script_mtime_ns": status_mtime_ns,
+                "current_script_mtime_ns": current_mtime_ns,
+            },
+            running,
+        )
+
     def _thumb_status_path(paths: SessionPaths, rev: int) -> Path:
         return paths.revision_dir(rev) / "build" / "thumbs_status.json"
 
@@ -279,12 +361,37 @@ def create_app(settings: Settings) -> FastAPI:
 
     def _read_thumb_status(paths: SessionPaths, rev: int) -> dict:
         p = _thumb_status_path(paths, rev)
-        if not p.exists():
-            return {"running": False, "done": 0, "total": 0}
-        try:
-            return json.loads(p.read_text(encoding="utf-8"))
-        except Exception:
-            return {"running": False, "done": 0, "total": 0}
+        status: dict = {}
+        if p.exists():
+            try:
+                status = json.loads(p.read_text(encoding="utf-8"))
+            except Exception:
+                status = {}
+
+        def _compute_progress() -> tuple[int, int]:
+            try:
+                script = _load_script_for_revision(paths, rev)
+            except Exception:
+                return 0, 0
+            total = len(script.scenes)
+            done = 0
+            for idx in range(1, total + 1):
+                if _slide_thumb_url(paths, rev, idx) is not None:
+                    done += 1
+            return done, total
+
+        if "total" not in status or "done" not in status:
+            done, total = _compute_progress()
+            status.setdefault("running", False)
+            status["done"] = done
+            status["total"] = total
+            return status
+
+        if (not status.get("running")) and (int(status.get("total") or 0) == 0):
+            done, total = _compute_progress()
+            status["done"] = done
+            status["total"] = total
+        return status
 
     def _write_thumb_status(paths: SessionPaths, rev: int, data: dict) -> None:
         p = _thumb_status_path(paths, rev)
@@ -477,6 +584,7 @@ def create_app(settings: Settings) -> FastAPI:
                 {
                     "index": idx,
                     "id": scene.id,
+                    "tag": scene.tag,
                     "speaker": scene.speaker,
                     "speaker_label": SPEAKER_LABEL.get(scene.speaker, scene.speaker),
                     "dialogue": scene.dialogue,
@@ -512,7 +620,20 @@ def create_app(settings: Settings) -> FastAPI:
         for idx in range(1, total + 1):
             if _slide_thumb_url(paths, rev, idx) is not None:
                 done += 1
-        return {"rev": rev, "running": bool(status.get("running")), "done": done, "total": total}
+        started_at = status.get("started_at")
+        script_mtime_ns = status.get("script_mtime_ns")
+        return {
+            "rev": rev,
+            "running": bool(status.get("running")),
+            "done": done,
+            "total": total,
+            "started_at": int(started_at)
+            if isinstance(started_at, (int, float, str)) and str(started_at).isdigit()
+            else None,
+            "script_mtime_ns": int(script_mtime_ns)
+            if isinstance(script_mtime_ns, (int, float, str)) and str(script_mtime_ns).isdigit()
+            else None,
+        }
 
     @app.post("/sessions/{session_id}/previews/purge")
     async def purge_previews(
@@ -624,6 +745,51 @@ def create_app(settings: Settings) -> FastAPI:
 
         return _update_script_in_revision(request, session_id=session_id, paths=paths, rev=rev, updater=_updater)
 
+    @app.post("/sessions/{session_id}/scenes/reorder/save")
+    async def save_scene_order(
+        request: Request,
+        session_id: str,
+        background_tasks: BackgroundTasks,
+        order_json: str = Form(...),
+        mode: Literal["new", "update"] = Form("new"),
+        rev: int = Form(1),
+    ) -> Response:
+        paths = get_session_paths(session_id, settings=settings)
+        ensure_session_dirs(paths)
+
+        load_rev, _ = _resolve_revision(paths, rev)
+        script = _load_script_for_revision(paths, load_rev)
+
+        try:
+            order = json.loads(order_json)
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=f"order_json が不正です: {e}") from e
+        if not isinstance(order, list) or not all(isinstance(x, str) for x in order):
+            raise HTTPException(status_code=422, detail="order_json は文字列配列である必要があります。")
+
+        try:
+            new_scenes = reorder_scenes_by_ids(scenes=script.scenes, ordered_ids=order)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e)) from e
+
+        updated = script.model_copy(update={"scenes": new_scenes})
+        try:
+            validate_script_for_render(updated)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e)) from e
+
+        if mode == "update":
+            out_rev = load_rev
+            rev_dir = paths.revision_dir(out_rev)
+            if not rev_dir.exists():
+                raise HTTPException(status_code=404, detail=f"revision {out_rev} が存在しません。")
+        else:
+            out_rev = next_revision_number(paths)
+
+        _write_script_to_revision(paths, out_rev, updated)
+        await _schedule_revision_thumbs(background_tasks, paths=paths, rev=out_rev)
+        return _save_response(request, session_id=session_id, out_rev=out_rev)
+
     @app.get("/sessions/{session_id}/scenes/{scene_id}/edit", response_class=HTMLResponse)
     async def edit_scene(request: Request, session_id: str, scene_id: str, rev: int = 1) -> HTMLResponse:
         paths = get_session_paths(session_id, settings=settings)
@@ -640,6 +806,7 @@ def create_app(settings: Settings) -> FastAPI:
         if scene is None or scene_idx is None:
             raise HTTPException(status_code=404, detail=f"scene {scene_id} が存在しません。")
 
+        rev_preview, rev_preview_poll = _rev_preview_view(paths, rev)
         return templates.TemplateResponse(
             request,
             "scene_edit.html",
@@ -650,20 +817,24 @@ def create_app(settings: Settings) -> FastAPI:
                 "revisions": revisions,
                 "scene": scene.model_dump(),
                 "speakers": SPEAKERS,
+                "scene_tags": SCENE_TAGS,
                 "form_action": f"/sessions/{session_id}/scenes/{scene_id}/save",
+                "preview_action": f"/sessions/{session_id}/scenes/{scene_id}/slide/preview",
                 "is_new": False,
                 "thumb_url": _slide_thumb_url(paths, rev, scene_idx),
-                "preview_status": _read_thumb_status(paths, rev),
+                "rev_preview": rev_preview,
+                "rev_preview_poll": rev_preview_poll,
             },
         )
 
     @app.post("/sessions/{session_id}/previews/generate")
     async def generate_previews(
+        request: Request,
         session_id: str,
         background_tasks: BackgroundTasks,
         rev: int = Form(...),
         return_to: str | None = Form(None),
-    ) -> RedirectResponse:
+    ) -> Response:
         paths = get_session_paths(session_id, settings=settings)
         ensure_session_dirs(paths)
         rev, _ = _resolve_revision(paths, rev)
@@ -686,6 +857,9 @@ def create_app(settings: Settings) -> FastAPI:
                 shutil.rmtree(tmp_dir)
 
         await _schedule_revision_thumbs(background_tasks, paths=paths, rev=rev)
+        wants_json = "application/json" in (request.headers.get("accept") or "")
+        if wants_json:
+            return JSONResponse({"ok": True, "rev": rev})
         return RedirectResponse(url=return_to or f"/sessions/{session_id}/scenes?rev={rev}", status_code=303)
 
     @app.get("/sessions/{session_id}/scenes/new", response_class=HTMLResponse)
@@ -725,11 +899,14 @@ def create_app(settings: Settings) -> FastAPI:
                 left_character=None,
                 right_character="zundamon",
                 enabled=True,
+                show_sidebar_card=True,
+                sidebar_headline="",
                 speaker="zundamon",
                 dialogue="",
                 body_tex="",
                 timing=Timing(pre_ms=200, post_ms=300),
             ).model_dump()
+        rev_preview, rev_preview_poll = _rev_preview_view(paths, rev)
         return templates.TemplateResponse(
             request,
             "scene_edit.html",
@@ -740,12 +917,16 @@ def create_app(settings: Settings) -> FastAPI:
                 "revisions": revisions,
                 "scene": scene,
                 "speakers": SPEAKERS,
+                "scene_tags": SCENE_TAGS,
                 "form_action": f"/sessions/{session_id}/scenes/new/save",
+                "preview_action": f"/sessions/{session_id}/scenes/slide/preview",
                 "is_new": True,
                 "thumb_url": None,
+                "thumb_force_url": "",
                 "insert_before": insert_before,
                 "insert_after": insert_after,
-                "preview_status": _read_thumb_status(paths, rev),
+                "rev_preview": rev_preview,
+                "rev_preview_poll": rev_preview_poll,
             },
         )
 
@@ -773,16 +954,191 @@ def create_app(settings: Settings) -> FastAPI:
             raise HTTPException(status_code=422, detail=f"speaker が不正です: {raw}")
         return raw
 
+    def _parse_optional_scene_tag(value: str) -> SceneTag | None:
+        raw = (value or "").strip()
+        if not raw:
+            return None
+        allowed = {t["value"] for t in SCENE_TAGS}
+        if raw not in allowed:
+            raise HTTPException(status_code=422, detail=f"tag が不正です: {raw}")
+        return raw  # type: ignore[return-value]
+
+    async def _render_draft_scene_preview(
+        *,
+        paths: SessionPaths,
+        rev: int,
+        script: Script,
+        scene: Scene,
+        out_png_path: Path,
+    ) -> None:
+        import asyncio
+        import shutil
+        import time
+
+        from ..rendering.pipeline import render_scene_preview_png
+
+        preview_dir = out_png_path.parent
+        tmp_dir = preview_dir / "_tmp"
+        if tmp_dir.exists():
+            shutil.rmtree(tmp_dir)
+        tmp_dir.mkdir(parents=True, exist_ok=True)
+        tmp_png = preview_dir / f"slide_{int(time.time() * 1000)}.png"
+
+        await asyncio.to_thread(
+            render_scene_preview_png,
+            paths,
+            rev,
+            script=script,
+            scene=scene,
+            cache_dir=settings.cache_dir,
+            assets_store_dir=settings.assets_dir,
+            assets_registry_path=settings.assets_registry_path,
+            work_dir=tmp_dir,
+            out_png_path=tmp_png,
+        )
+        tmp_png.replace(out_png_path)
+
+    @app.post("/sessions/{session_id}/scenes/{scene_id}/slide/preview")
+    async def preview_existing_scene(
+        session_id: str,
+        scene_id: str,
+        rev: int = Form(...),
+        id: str = Form(...),
+        tag: str = Form(""),
+        speaker: str = Form(...),
+        left_character: str = Form(""),
+        right_character: str = Form(""),
+        enabled: str = Form("on"),
+        show_sidebar_card: str = Form(""),
+        sidebar_headline: str = Form(""),
+        dialogue: str = Form(""),
+        body_tex: str = Form(""),
+        pre_ms: str = Form("200"),
+        post_ms: str = Form("300"),
+    ) -> Response:
+        import time
+
+        paths = get_session_paths(session_id, settings=settings)
+        ensure_session_dirs(paths)
+        rev, _ = _resolve_revision(paths, rev)
+        script = _load_script_for_revision(paths, rev)
+        base_scene = next((s for s in script.scenes if s.id == scene_id), None)
+        if base_scene is None:
+            raise HTTPException(status_code=404, detail=f"scene {scene_id} が存在しません。")
+
+        updated_id = id.strip()
+        if not updated_id:
+            raise HTTPException(status_code=422, detail="id が空です。")
+        updated_timing = base_scene.timing.model_copy(
+            update={
+                "pre_ms": _parse_int_field(pre_ms, field="pre_ms"),
+                "post_ms": _parse_int_field(post_ms, field="post_ms"),
+            }
+        )
+        updated_scene = base_scene.model_copy(
+            update={
+                "id": updated_id,
+                "tag": _parse_optional_scene_tag(tag),
+                "left_character": _parse_optional_speaker(left_character),
+                "right_character": _parse_optional_speaker(right_character),
+                "enabled": enabled == "on",
+                "show_sidebar_card": show_sidebar_card == "on",
+                "sidebar_headline": sidebar_headline,
+                "speaker": speaker,
+                "dialogue": dialogue,
+                "body_tex": body_tex,
+                "timing": updated_timing,
+            }
+        )
+        updated_script = script.model_copy(update={"scenes": [updated_scene if s.id == scene_id else s for s in script.scenes]})
+        try:
+            validate_script_for_render(updated_script)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e)) from e
+
+        out_dir = paths.meta_dir / "draft_previews" / f"rev_{rev}" / f"scene_{scene_id}"
+        out_png_path = out_dir / "slide.png"
+        try:
+            await _render_draft_scene_preview(paths=paths, rev=rev, script=updated_script, scene=updated_scene, out_png_path=out_png_path)
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"draft preview failed: {e}") from e
+        url = f"/files/{_safe_relpath(out_png_path)}?t={int(time.time() * 1000)}"
+        return JSONResponse({"ok": True, "png_url": url})
+
+    @app.post("/sessions/{session_id}/scenes/slide/preview")
+    async def preview_new_scene(
+        session_id: str,
+        rev: int = Form(...),
+        id: str = Form(...),
+        tag: str = Form(""),
+        speaker: str = Form(...),
+        left_character: str = Form(""),
+        right_character: str = Form(""),
+        enabled: str = Form("on"),
+        show_sidebar_card: str = Form(""),
+        sidebar_headline: str = Form(""),
+        dialogue: str = Form(""),
+        body_tex: str = Form(""),
+        pre_ms: str = Form("200"),
+        post_ms: str = Form("300"),
+    ) -> Response:
+        import time
+
+        paths = get_session_paths(session_id, settings=settings)
+        ensure_session_dirs(paths)
+        rev, _ = _resolve_revision(paths, rev)
+        base_script = _load_script_for_revision(paths, rev)
+
+        updated_id = id.strip()
+        if not updated_id:
+            raise HTTPException(status_code=422, detail="id が空です。")
+
+        scene = Scene.model_validate(
+            {
+                "id": updated_id,
+                "tag": _parse_optional_scene_tag(tag),
+                "left_character": _parse_optional_speaker(left_character),
+                "right_character": _parse_optional_speaker(right_character),
+                "enabled": enabled == "on",
+                "show_sidebar_card": show_sidebar_card == "on",
+                "sidebar_headline": sidebar_headline,
+                "speaker": speaker,
+                "dialogue": dialogue,
+                "body_tex": body_tex,
+                "timing": {
+                    "pre_ms": _parse_int_field(pre_ms, field="pre_ms"),
+                    "post_ms": _parse_int_field(post_ms, field="post_ms"),
+                },
+            }
+        )
+        script = base_script.model_copy(update={"scenes": [scene]})
+        try:
+            validate_script_for_render(script)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e)) from e
+
+        out_dir = paths.meta_dir / "draft_previews" / f"rev_{rev}" / "new_scene"
+        out_png_path = out_dir / "slide.png"
+        try:
+            await _render_draft_scene_preview(paths=paths, rev=rev, script=script, scene=scene, out_png_path=out_png_path)
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"draft preview failed: {e}") from e
+        url = f"/files/{_safe_relpath(out_png_path)}?t={int(time.time() * 1000)}"
+        return JSONResponse({"ok": True, "png_url": url})
+
     @app.post("/sessions/{session_id}/scenes/new/save")
     async def save_new_scene(
         request: Request,
         session_id: str,
         background_tasks: BackgroundTasks,
         id: str = Form(...),
+        tag: str = Form(""),
         speaker: str = Form(...),
         left_character: str = Form(""),
         right_character: str = Form(""),
         enabled: str = Form("on"),
+        show_sidebar_card: str = Form(""),
+        sidebar_headline: str = Form(""),
         insert_before: str = Form(""),
         insert_after: str = Form(""),
         dialogue: str = Form(""),
@@ -804,9 +1160,12 @@ def create_app(settings: Settings) -> FastAPI:
 
         new_scene = {
             "id": updated_id,
+            "tag": _parse_optional_scene_tag(tag),
             "left_character": _parse_optional_speaker(left_character),
             "right_character": _parse_optional_speaker(right_character),
             "enabled": enabled == "on",
+            "show_sidebar_card": show_sidebar_card == "on",
+            "sidebar_headline": sidebar_headline,
             "speaker": speaker,
             "dialogue": dialogue,
             "body_tex": body_tex,
@@ -860,10 +1219,13 @@ def create_app(settings: Settings) -> FastAPI:
         scene_id: str,
         background_tasks: BackgroundTasks,
         id: str = Form(...),
+        tag: str = Form(""),
         speaker: str = Form(...),
         left_character: str = Form(""),
         right_character: str = Form(""),
         enabled: str = Form("on"),
+        show_sidebar_card: str = Form(""),
+        sidebar_headline: str = Form(""),
         dialogue: str = Form(""),
         body_tex: str = Form(""),
         pre_ms: str = Form("200"),
@@ -894,9 +1256,12 @@ def create_app(settings: Settings) -> FastAPI:
         updated_scene = scene.model_copy(
             update={
                 "id": updated_id,
+                "tag": _parse_optional_scene_tag(tag),
                 "left_character": _parse_optional_speaker(left_character),
                 "right_character": _parse_optional_speaker(right_character),
                 "enabled": enabled == "on",
+                "show_sidebar_card": show_sidebar_card == "on",
+                "sidebar_headline": sidebar_headline,
                 "speaker": speaker,
                 "dialogue": dialogue,
                 "body_tex": body_tex,
@@ -1085,6 +1450,111 @@ def create_app(settings: Settings) -> FastAPI:
         write_run(paths, run)
         append_run_log(paths, run.run_id, f"[{run.finished_at}] succeeded: {run.output_path} ({run.duration_ms}ms)")
         return RedirectResponse(url=f"/sessions/{session_id}?rev={revision}", status_code=303)
+
+    def _unique_scene_id(existing_ids: set[str], base: str) -> str:
+        candidate = base
+        i = 2
+        while candidate in existing_ids:
+            candidate = f"{base}_{i}"
+            i += 1
+        existing_ids.add(candidate)
+        return candidate
+
+    def _ensure_tagged_structure(scenes: list[Scene]) -> list[Scene]:
+        existing_ids = {s.id for s in scenes}
+
+        def _find_first(tag: SceneTag) -> int | None:
+            for i, s in enumerate(scenes):
+                if s.tag == tag:
+                    return i
+            return None
+
+        closing_idx = _find_first("閉め")
+        if closing_idx is None:
+            closing_id = _unique_scene_id(existing_ids, "closing")
+            scenes.append(
+                Scene(
+                    id=closing_id,
+                    tag="閉め",
+                    speaker="zundamon",
+                    dialogue="最後まで見てくれてありがとうなのだ。",
+                    body_tex="",
+                )
+            )
+            closing_idx = len(scenes) - 1
+
+        consider_idx = _find_first("考慮時間")
+        if consider_idx is None:
+            consider_id = _unique_scene_id(existing_ids, "consideration")
+            consider_scene = Scene(
+                id=consider_id,
+                tag="考慮時間",
+                speaker="zundamon",
+                dialogue="少し考えてみるのだ。",
+                body_tex="",
+            )
+            scenes.insert(closing_idx, consider_scene)
+        return scenes
+
+    @app.post("/sessions/{session_id}/qa/add")
+    async def add_qa_to_new_revision(
+        request: Request,
+        session_id: str,
+        background_tasks: BackgroundTasks,
+        rev: int = Form(1),
+        question: str = Form(""),
+        author_answer: str = Form(""),
+    ) -> RedirectResponse:
+        paths = get_session_paths(session_id, settings=settings)
+        ensure_session_dirs(paths)
+        rev, _ = _resolve_revision(paths, rev)
+        script = _load_script_for_revision(paths, rev)
+
+        q = (question or "").strip()
+        if not q:
+            raise HTTPException(status_code=422, detail="質問が空です。")
+        a = (author_answer or "").strip()
+        if not a:
+            raise HTTPException(status_code=422, detail="投稿者解答が空です。")
+
+        scenes = list(script.scenes)
+        scenes = _ensure_tagged_structure(scenes)
+
+        existing_ids = {s.id for s in scenes}
+        base = f"qa{sum(1 for s in scenes if (s.tag == '模範解答' and s.id.startswith('qa'))) + 1}"
+        q_id = _unique_scene_id(existing_ids, f"{base}_q")
+        ai_id = _unique_scene_id(existing_ids, f"{base}_ai")
+        author_id = _unique_scene_id(existing_ids, f"{base}_author")
+
+        ai_placeholder = "（AI解答のプレースホルダ）\n結論: ...\n理由: ...\n注意点: ..."
+
+        new_scenes = [
+            Scene(id=q_id, tag="模範解答", speaker="zundamon", dialogue=f"質問なのだ。{q}", body_tex=""),
+            Scene(id=ai_id, tag="模範解答", speaker="zundamon", dialogue=f"AIの解答例なのだ。{ai_placeholder}", body_tex=""),
+            Scene(id=author_id, tag="模範解答", speaker="zundamon", dialogue=f"投稿者の解答例なのだ。{a}", body_tex=""),
+        ]
+
+        closing_idx = next((i for i, s in enumerate(scenes) if s.tag == "閉め"), None)
+        if closing_idx is None:
+            scenes.extend(new_scenes)
+        else:
+            scenes = [*scenes[:closing_idx], *new_scenes, *scenes[closing_idx:]]
+
+        segments = script.segments.model_copy()
+        consider_scene = next((s for s in scenes if s.tag == "考慮時間"), None)
+        if consider_scene is not None:
+            segments.preview_until_scene_id = consider_scene.id
+
+        updated_script = script.model_copy(update={"scenes": scenes, "segments": segments})
+        try:
+            validate_script_for_render(updated_script)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e)) from e
+
+        out_rev = next_revision_number(paths)
+        _write_script_to_revision(paths, out_rev, updated_script)
+        await _schedule_revision_thumbs(background_tasks, paths=paths, rev=out_rev)
+        return RedirectResponse(url=f"/sessions/{session_id}/scenes?rev={out_rev}", status_code=303)
 
     @app.get("/sessions/{session_id}/status")
     async def session_status(session_id: str) -> dict:

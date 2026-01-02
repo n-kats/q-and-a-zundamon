@@ -1,0 +1,105 @@
+{# Shared header for session-scoped pages. #}
+<div class="card" style="display:flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap;">
+  <div>
+    <div class="mono" style="font-size: 14px; font-weight: 700;">{{ session_id }}</div>
+    <div class="muted" style="margin-top: 2px;">{{ header_label }}</div>
+  </div>
+
+  <div style="display:flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+    {% if revisions %}
+      <label style="margin: 0; font-weight: 600;">
+        revision
+        <select id="rev-select" style="margin-left: 6px; padding: 8px; border-radius: 8px; border: 1px solid #d1d5db;">
+          {% for r in revisions %}
+            <option value="{{ r }}" {% if r == rev %}selected{% endif %}>{{ r }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    {% else %}
+      <span class="muted">revision {{ rev }}</span>
+    {% endif %}
+
+    {% for b in header_nav %}
+      <a class="btn" href="{{ b.href }}">{{ b.label }}</a>
+    {% endfor %}
+  </div>
+
+  {% if run_status and run_status.running %}
+    <div id="header-run-status" class="muted" style="flex-basis: 100%;">
+      生成中…（{% if run_status.preview %}preview{% else %}final{% endif %} / revision {{ run_status.revision }}）
+      {% if run_status.log_url %}
+        <a class="mono" href="{{ run_status.log_url }}">log</a>
+      {% endif %}
+    </div>
+  {% endif %}
+
+  {% if preview_status %}
+    <div id="header-preview-status" class="muted" style="flex-basis: 100%;">
+      {% if preview_status.total %}
+        スライドプレビュー: {{ preview_status.done }}/{{ preview_status.total }}
+      {% else %}
+        スライドプレビュー: -
+      {% endif %}
+      {% if preview_status.running %}
+        （生成中…）
+      {% endif %}
+    </div>
+  {% endif %}
+
+  {% if header_actions_template %}
+    {% include header_actions_template %}
+  {% endif %}
+</div>
+
+<script>
+  const revSelect = document.getElementById("rev-select");
+  if (revSelect) {
+    revSelect.addEventListener("change", () => {
+      if (typeof window.__codexConfirmNavigate === "function" && !window.__codexConfirmNavigate()) {
+        revSelect.value = "{{ rev }}";
+        return;
+      }
+      const v = revSelect.value;
+      window.location.assign(`{{ rev_select_base_path }}?rev=${encodeURIComponent(v)}`);
+    });
+  }
+
+  const runPoll = {% if run_poll %}true{% else %}false{% endif %};
+  const previewPoll = {% if preview_poll %}true{% else %}false{% endif %};
+
+  async function pollRunStatus() {
+    try {
+      const resp = await fetch(`/sessions/{{ session_id }}/status`);
+      if (!resp.ok) return;
+      const data = await resp.json();
+      const running = (data && data.runs) ? data.runs.some((r) => r && r.status === "running") : false;
+      if (running) {
+        setTimeout(pollRunStatus, 1200);
+      } else {
+        window.location.reload();
+      }
+    } catch (_e) {
+    }
+  }
+
+  async function pollPreviewStatus() {
+    try {
+      const resp = await fetch(`/sessions/{{ session_id }}/previews/status?rev={{ rev }}`);
+      if (!resp.ok) return;
+      const data = await resp.json();
+      const el = document.getElementById("header-preview-status");
+      if (el && data && typeof data.done === "number" && typeof data.total === "number") {
+        el.textContent = `スライドプレビュー: ${data.done}/${data.total}${data.running ? "（生成中…）" : ""}`;
+      }
+      if (data && data.running) {
+        setTimeout(pollPreviewStatus, 1200);
+      } else if (data && data.total && data.done === data.total) {
+        window.location.reload();
+      }
+    } catch (_e) {
+    }
+  }
+
+  if (runPoll) setTimeout(pollRunStatus, 1200);
+  if (previewPoll) setTimeout(pollPreviewStatus, 1200);
+</script>
