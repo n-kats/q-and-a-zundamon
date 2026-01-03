@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from ..core.assets_registry import AssetRegistry, index_assets_registry_by_name
 from ..domain.models import Scene
-from .tex_beamer import tex_escape
+from .tex_slides import tex_escape
 
 
 def build_asset_credit_scenes(*, used_asset_names: set[str], registry: AssetRegistry) -> list[Scene]:

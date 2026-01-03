@@ -1,4 +1,4 @@
-from app.rendering.tex_beamer import tex_escape
+from app.rendering.tex_slides import tex_escape
 
 
 def test_tex_escape_specials() -> None:

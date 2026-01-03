@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from app.domain.models import Script
-from app.rendering.tex_beamer import write_article_tex
+from app.rendering.tex_slides import write_article_tex
 
 
 def test_write_article_tex_renders_article_document(tmp_path) -> None:

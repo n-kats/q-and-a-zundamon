@@ -49,6 +49,118 @@
       <p class="muted" style="margin-bottom:0;">※ 初回はVOICEVOX/TeX/ffmpegで数十秒〜かかります。</p>
 
       <div class="sep"></div>
+      <h3 style="margin:0 0 8px;">自動質問生成（A: 画像→3問）</h3>
+      <p class="muted" style="margin-top:0;">PDFページ画像をOpenAI Responses APIへ直接渡して、難易度1/2/3の3問＋AI解答例＋「概要→出題→ヒント」用シーンを生成します（<span class="mono">script.json</span>は新しいrevisionに保存）。</p>
+      <form action="/sessions/{{ session_id }}/qa/autogen" method="post" style="margin: 0;">
+        <input type="hidden" name="rev" value="{{ rev }}" />
+        <div style="display:flex; gap: 10px; flex-wrap: wrap;">
+          <div style="flex: 1; min-width: 180px;">
+            <label>モデル</label>
+            <select name="model_mode">
+              <option value="debug" selected>debug（gpt-5-mini）</option>
+              <option value="main">main（OPENAI_MODEL_MAIN / OPENAI_MODEL）</option>
+            </select>
+          </div>
+          <div style="flex: 1; min-width: 120px;">
+            <label>最大ページ数</label>
+            <input type="number" name="max_pages" value="10" min="1" max="50" />
+          </div>
+          <div style="flex: 1; min-width: 120px;">
+            <label>DPI</label>
+            <input type="number" name="dpi" value="200" min="72" max="600" />
+          </div>
+          <div style="flex: 1; min-width: 160px;">
+            <label>timeout_s（任意）</label>
+            <input type="number" name="timeout_s" placeholder="未指定" step="0.1" min="0.1" />
+          </div>
+        </div>
+        <div style="display:flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 10px;">
+          <label style="margin: 0; font-weight: normal;">
+            <input type="checkbox" name="generate_answers" value="1" checked />
+            AI解答例を生成（overview含む）
+          </label>
+          <label style="margin: 0; font-weight: normal;">
+            <input type="checkbox" name="generate_video" value="1" checked />
+            概要→出題→ヒントのシーンを生成（新revision）
+          </label>
+          <label style="margin: 0; font-weight: normal;">
+            <input type="checkbox" name="auto_render_preview" value="1" checked />
+            生成後に動画プレビューも自動生成
+          </label>
+        </div>
+        <div style="display:flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px;">
+          <button class="btn primary" type="submit">自動生成（A）</button>
+          <span class="muted">※ `OPENAI_API_KEY` が必要です。</span>
+        </div>
+      </form>
+
+      {% if qa_autogen_obj and qa_autogen_obj.questions %}
+        <div style="margin-top: 12px;">
+          <div class="muted" style="margin-bottom: 6px;">直近の生成結果（このrevision）</div>
+          {% for q in qa_autogen_obj.questions %}
+            <div class="card" style="margin: 8px 0; padding: 10px;">
+              <div style="display:flex; gap: 8px; flex-wrap: wrap; align-items: baseline;">
+                <span class="mono">difficulty {{ q.difficulty }}</span>
+                <span class="mono">{{ q.expected_output }}</span>
+                <span class="mono">{{ q.id }}</span>
+              </div>
+              <div style="margin-top: 6px; white-space: pre-wrap;">{{ q.question }}</div>
+              <div class="muted" style="margin-top: 6px;">ヒント</div>
+              <ol style="margin: 6px 0 0 18px;">
+                {% for h in q.hints %}
+                  <li style="margin: 2px 0;">{{ h }}</li>
+                {% endfor %}
+              </ol>
+              <div class="muted" style="margin-top: 6px;">チェックリスト</div>
+              <ul style="margin: 6px 0 0 18px;">
+                {% for c in q.answer_checklist %}
+                  <li style="margin: 2px 0;">{{ c }}</li>
+                {% endfor %}
+              </ul>
+              <div class="muted" style="margin-top: 6px;">根拠</div>
+              <ul style="margin: 6px 0 0 18px;">
+                {% for ev in q.evidence %}
+                  <li style="margin: 2px 0;"><span class="mono">p{{ ev.page }}</span> <span class="mono">bbox={{ ev.bbox }}</span>{% if ev.kind %} <span class="mono">{{ ev.kind }}</span>{% endif %}{% if ev.note %} — {{ ev.note }}{% endif %}</li>
+                {% endfor %}
+              </ul>
+            </div>
+          {% endfor %}
+        </div>
+      {% elif qa_autogen_json %}
+        <div style="margin-top: 12px;">
+          <div class="muted" style="margin-bottom: 6px;">直近の生成結果（raw JSON）</div>
+          <textarea rows="10" readonly style="white-space: pre-wrap; background: #f9fafb;">{{ qa_autogen_json }}</textarea>
+        </div>
+      {% endif %}
+
+      {% if qa_answers_obj and qa_answers_obj.answers %}
+        <div style="margin-top: 12px;">
+          <div class="muted" style="margin-bottom: 6px;">AI解答例（このrevision）</div>
+          {% for a in qa_answers_obj.answers %}
+            <div class="card" style="margin: 8px 0; padding: 10px;">
+              <div style="display:flex; gap: 8px; flex-wrap: wrap; align-items: baseline;">
+                <div class="mono">qid={{ a.question_id }}</div>
+              </div>
+              <div style="margin-top: 6px; white-space: pre-wrap;">{{ a.answer }}</div>
+              {% if a.key_points %}
+                <div class="muted" style="margin-top: 8px;">要点</div>
+                <ul style="margin: 6px 0 0 18px;">
+                  {% for k in a.key_points %}
+                    <li style="margin: 2px 0;">{{ k }}</li>
+                  {% endfor %}
+                </ul>
+              {% endif %}
+            </div>
+          {% endfor %}
+        </div>
+      {% elif qa_answers_json %}
+        <div style="margin-top: 12px;">
+          <div class="muted" style="margin-bottom: 6px;">AI解答例（raw JSON）</div>
+          <textarea rows="10" readonly style="white-space: pre-wrap; background: #f9fafb;">{{ qa_answers_json }}</textarea>
+        </div>
+      {% endif %}
+
+      <div class="sep"></div>
       <h3 style="margin:0 0 8px;">解答例作成（固定プレースホルダ）</h3>
       <p class="muted" style="margin-top:0;">質問→AI解答（固定）→投稿者解答の順で、<span class="mono">考慮時間</span>と<span class="mono">閉め</span>の間に追加します（新しいrevision）。</p>
       <form action="/sessions/{{ session_id }}/qa/add" method="post" style="margin: 0;">

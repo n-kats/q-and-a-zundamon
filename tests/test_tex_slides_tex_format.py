@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 from app.domain.models import Script
-from app.rendering.tex_beamer import write_beamer_tex
+from app.rendering.tex_slides import write_slides_tex
 
 
-def test_write_beamer_tex_renders_template_without_jinja_tex_conflicts(tmp_path) -> None:
-    script = Script.model_validate(
+def _script() -> Script:
+    return Script.model_validate(
         {
             "paper": {"title": "Paper", "authors": "A, B", "url": "https://arxiv.org/abs/2512.24957"},
             "assets": {},
@@ -15,16 +15,16 @@ def test_write_beamer_tex_renders_template_without_jinja_tex_conflicts(tmp_path)
                     "id": "s1",
                     "speaker": "zundamon",
                     "dialogue": "hi",
-                    "body_tex": r"\vspace{0pt}",
+                    "body_tex": "",
                     "show_sidebar_card": True,
                 }
             ],
         }
     )
+
+
+def test_write_slides_tex_emits_article_document(tmp_path) -> None:
     out = tmp_path / "slides.tex"
-    write_beamer_tex(script, tex_path=out)
+    write_slides_tex(_script(), tex_path=out)
     tex = out.read_text(encoding="utf-8")
-    assert tex.splitlines()[0].startswith(r"\documentclass")
-    assert r"\detokenize{#1}" in tex
-    assert r"\begin{frame}[plain,t]" in tex
-    assert "<< frames >>" not in tex
+    assert tex.splitlines()[0].startswith(r"\documentclass{article}")

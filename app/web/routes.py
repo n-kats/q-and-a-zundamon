@@ -41,7 +41,16 @@ from ..domain.models import Scene, SceneTag, Script, Timing
 from ..domain.scene_order import reorder_scenes_by_ids
 from ..domain.validation import validate_script_for_render
 from ..integrations.arxiv_api import fetch_arxiv_metadata
+from ..integrations.llm_client import OpenAIResponsesClient
 from ..paper_url import extract_arxiv_id
+from ..qa.controls import GenerationBudget, GenerationControlsBundle, GenerationInstrumentation
+from ..qa.strategies.a_single_pass_images import ImageSinglePassParams, PageImage, run_a_single_pass_images
+from ..qa.strategies.a_single_pass_images_answers import (
+    ImageSinglePassAnswersParams,
+    run_a_single_pass_images_answers,
+)
+from ..qa.video_script import build_script_for_qa_overview_questions_hints
+from ..rendering.pdf_assets import render_pdf_page
 from ..rendering.pipeline import render_session_revision
 from ..rendering.voicevox import resolve_speaker_id_with_base_url, synthesize_wav_with_base_url
 from ..tools import pdf_tools
@@ -220,6 +229,24 @@ def create_app(settings: Settings) -> FastAPI:
         script_path = paths.revision_dir(rev) / "script.json"
         script_json = script_path.read_text(encoding="utf-8") if script_path.exists() else ""
 
+        qa_autogen_path = paths.revision_dir(rev) / "qa_autogen_questions.json"
+        qa_autogen_json = qa_autogen_path.read_text(encoding="utf-8") if qa_autogen_path.exists() else ""
+        qa_autogen_obj: dict | None = None
+        if qa_autogen_json:
+            try:
+                qa_autogen_obj = json.loads(qa_autogen_json)
+            except Exception:
+                qa_autogen_obj = None
+
+        qa_answers_path = paths.revision_dir(rev) / "qa_autogen_answers.json"
+        qa_answers_json = qa_answers_path.read_text(encoding="utf-8") if qa_answers_path.exists() else ""
+        qa_answers_obj: dict | None = None
+        if qa_answers_json:
+            try:
+                qa_answers_obj = json.loads(qa_answers_json)
+            except Exception:
+                qa_answers_obj = None
+
         preview_poll = _needs_thumb_generation(paths, rev)
         await _schedule_revision_thumbs(background_tasks, paths=paths, rev=rev)
         preview_status = _read_thumb_status(paths, rev)
@@ -259,6 +286,10 @@ def create_app(settings: Settings) -> FastAPI:
                 "rev": rev,
                 "revisions": revisions,
                 "script_json": script_json,
+                "qa_autogen_json": qa_autogen_json,
+                "qa_autogen_obj": qa_autogen_obj,
+                "qa_answers_json": qa_answers_json,
+                "qa_answers_obj": qa_answers_obj,
                 "runs": [r.model_dump() for r in runs],
                 "latest_run": latest_run.model_dump() if latest_run is not None else None,
                 "latest_preview_run": latest_preview_run.model_dump() if latest_preview_run is not None else None,
@@ -430,7 +461,7 @@ def create_app(settings: Settings) -> FastAPI:
         from ..domain.models import ImageAsset, PdfCropAsset
         from ..rendering.fallback_assets import write_dummy_png
         from ..rendering.pdf_assets import crop_pdf_bbox_to_png, render_pdf_page
-        from ..rendering.tex_beamer import compile_lualatex, write_slides_tex
+        from ..rendering.tex_slides import compile_lualatex, write_slides_tex
 
         lock_path = _thumb_lock_path(paths, rev)
         lock_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1398,57 +1429,60 @@ def create_app(settings: Settings) -> FastAPI:
         run = create_run(paths, revision=revision, preview=bool(preview))
         write_run(paths, run)
 
-        timer = RunTimer()
-        run.status = "running"
-        run.started_at = now_jst_iso()
-        write_run(paths, run)
+        async def _execute_render_run() -> None:
+            timer = RunTimer()
+            run.status = "running"
+            run.started_at = now_jst_iso()
+            write_run(paths, run)
 
-        def _log(msg: str) -> None:
-            append_run_log(paths, run.run_id, f"[{now_jst_iso()}] {msg}")
+            def _log(msg: str) -> None:
+                append_run_log(paths, run.run_id, f"[{now_jst_iso()}] {msg}")
 
-        _log(f"start preview={run.preview} revision={run.revision}")
-        try:
-            out_path = paths.renders_dir / f"{run.run_id}.{'preview' if run.preview else 'final'}.mp4"
-            out_path.parent.mkdir(parents=True, exist_ok=True)
-            out_path = await render_session_revision(
-                paths,
-                revision=revision,
-                preview=bool(preview),
-                cache_dir=settings.cache_dir,
-                assets_store_dir=settings.assets_dir,
-                assets_registry_path=settings.assets_registry_path,
-                voicevox_url=settings.voicevox_url,
-                out_path=out_path,
-                log=_log,
-            )
-        except Exception as e:
-            run.status = "failed"
+            _log(f"start preview={run.preview} revision={run.revision}")
+            try:
+                out_path = paths.renders_dir / f"{run.run_id}.{'preview' if run.preview else 'final'}.mp4"
+                out_path.parent.mkdir(parents=True, exist_ok=True)
+                out_path = await render_session_revision(
+                    paths,
+                    revision=revision,
+                    preview=bool(preview),
+                    cache_dir=settings.cache_dir,
+                    assets_store_dir=settings.assets_dir,
+                    assets_registry_path=settings.assets_registry_path,
+                    voicevox_url=settings.voicevox_url,
+                    out_path=out_path,
+                    log=_log,
+                )
+            except Exception as e:
+                run.status = "failed"
+                run.finished_at = now_jst_iso()
+                run.duration_ms = timer.elapsed_ms()
+                record_exception(run, e)
+                write_run(paths, run)
+                append_run_log(
+                    paths,
+                    run.run_id,
+                    f"[{run.finished_at}] failed: {run.error_type}: {run.error_message}",
+                )
+                append_run_log(paths, run.run_id, format_traceback().rstrip())
+                return
+
+            run.status = "succeeded"
             run.finished_at = now_jst_iso()
             run.duration_ms = timer.elapsed_ms()
-            record_exception(run, e)
+            run.output_path = _safe_relpath(out_path)
+            run.artifacts = [
+                _safe_relpath(paths.revision_dir(revision) / "script.json"),
+                _safe_relpath(paths.revision_dir(revision) / "build" / "slides.tex"),
+                _safe_relpath(paths.revision_dir(revision) / "build" / "slides.pdf"),
+                run.output_path,
+                _safe_relpath(run_json_path(paths, run.run_id)),
+                _safe_relpath(run_log_path(paths, run.run_id)),
+            ]
             write_run(paths, run)
-            append_run_log(
-                paths,
-                run.run_id,
-                f"[{run.finished_at}] failed: {run.error_type}: {run.error_message}",
-            )
-            append_run_log(paths, run.run_id, format_traceback().rstrip())
-            return RedirectResponse(url=f"/sessions/{session_id}?rev={revision}", status_code=303)
+            append_run_log(paths, run.run_id, f"[{run.finished_at}] succeeded: {run.output_path} ({run.duration_ms}ms)")
 
-        run.status = "succeeded"
-        run.finished_at = now_jst_iso()
-        run.duration_ms = timer.elapsed_ms()
-        run.output_path = _safe_relpath(out_path)
-        run.artifacts = [
-            _safe_relpath(paths.revision_dir(revision) / "script.json"),
-            _safe_relpath(paths.revision_dir(revision) / "build" / "slides.tex"),
-            _safe_relpath(paths.revision_dir(revision) / "build" / "slides.pdf"),
-            run.output_path,
-            _safe_relpath(run_json_path(paths, run.run_id)),
-            _safe_relpath(run_log_path(paths, run.run_id)),
-        ]
-        write_run(paths, run)
-        append_run_log(paths, run.run_id, f"[{run.finished_at}] succeeded: {run.output_path} ({run.duration_ms}ms)")
+        await _execute_render_run()
         return RedirectResponse(url=f"/sessions/{session_id}?rev={revision}", status_code=303)
 
     def _unique_scene_id(existing_ids: set[str], base: str) -> str:
@@ -1495,6 +1529,186 @@ def create_app(settings: Settings) -> FastAPI:
             )
             scenes.insert(closing_idx, consider_scene)
         return scenes
+
+    @app.post("/sessions/{session_id}/qa/autogen")
+    async def autogen_questions_a(
+        session_id: str,
+        background_tasks: BackgroundTasks,
+        rev: int = Form(1),
+        max_pages: int = Form(10),
+        dpi: int = Form(200),
+        timeout_s: float | None = Form(None),
+        model_mode: str = Form("debug"),
+        generate_answers: str | None = Form(None),
+        generate_video: str | None = Form(None),
+        auto_render_preview: str | None = Form(None),
+    ) -> RedirectResponse:
+        paths = get_session_paths(session_id, settings=settings)
+        ensure_session_dirs(paths)
+        rev, _ = _resolve_revision(paths, rev)
+
+        def _enabled(v: str | None) -> bool:
+            if v is None:
+                return False
+            return str(v).strip().lower() in {"1", "true", "yes", "on"}
+
+        want_answers = _enabled(generate_answers)
+        want_video = _enabled(generate_video)
+        want_auto_render = _enabled(auto_render_preview)
+
+        out_rev = next_revision_number(paths) if want_video else rev
+
+        pdf_path = Path(settings.cache_dir) / "uploads" / session_id / "paper.pdf"
+        if not pdf_path.exists():
+            raise HTTPException(status_code=404, detail="PDFが見つかりません（セッション作成時にアップロード/URL指定してください）。")
+
+        script = _load_script_for_revision(paths, rev)
+        paper_title = script.paper.title
+
+        pages_dir = Path(settings.cache_dir) / "qa_pages" / session_id / str(out_rev)
+        pages_dir.mkdir(parents=True, exist_ok=True)
+
+        rendered_pages: list[PageImage] = []
+        for page in range(1, max_pages + 1):
+            out_path = pages_dir / f"page_{page:03d}.png"
+            if not out_path.exists():
+                try:
+                    img = render_pdf_page(pdf_path=pdf_path, page=page, dpi=dpi)
+                except Exception:
+                    break
+                img.save(out_path, format="PNG")
+            rendered_pages.append(PageImage(page=page, path=out_path))
+
+        if not rendered_pages:
+            raise HTTPException(status_code=422, detail="ページ画像を作成できませんでした（DPIやPDFを確認してください）。")
+
+        try:
+            mode = (model_mode or "").strip().lower()
+            if mode == "debug":
+                debug_model = (os.environ.get("OPENAI_MODEL_DEBUG") or "").strip() or "gpt-5-mini"
+                llm = OpenAIResponsesClient.from_env(model_override=debug_model)
+            elif mode == "main":
+                main_model = (os.environ.get("OPENAI_MODEL_MAIN") or "").strip() or None
+                llm = OpenAIResponsesClient.from_env(model_override=main_model)
+            else:
+                raise ValueError("model_mode must be 'debug' or 'main'")
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e)) from e
+
+        controls = GenerationControlsBundle(
+            budget=GenerationBudget(
+                max_total_image_bytes=25_000_000,
+                max_output_tokens=None,
+                timeout_s=timeout_s,
+            ),
+            instrumentation=GenerationInstrumentation(trace_id=None),
+        )
+        params = ImageSinglePassParams(max_pages=max_pages)
+
+        qs = run_a_single_pass_images(paper_title=paper_title, pages=rendered_pages, params=params, controls=controls, llm=llm)
+
+        out_dir = paths.revision_dir(out_rev)
+        out_dir.mkdir(parents=True, exist_ok=True)
+
+        out_json = out_dir / "qa_autogen_questions.json"
+        out_json.write_text(json.dumps(qs.model_dump(), ensure_ascii=False, indent=2), encoding="utf-8")
+
+        answer_set = None
+        if want_answers:
+            ans_params = ImageSinglePassAnswersParams(max_pages=max_pages)
+            answer_set = run_a_single_pass_images_answers(
+                paper_title=paper_title,
+                question_set=qs,
+                pages=rendered_pages,
+                params=ans_params,
+                controls=controls,
+                llm=llm,
+            )
+            (out_dir / "qa_autogen_answers.json").write_text(
+                json.dumps(answer_set.model_dump(), ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+
+        if want_video:
+            if answer_set is None:
+                raise HTTPException(status_code=422, detail="動画生成には解答生成（overview含む）が必要です。")
+            updated_script = build_script_for_qa_overview_questions_hints(
+                base_script=script,
+                question_set=qs,
+                answer_set=answer_set,
+            )
+            try:
+                validate_script_for_render(updated_script)
+            except ValueError as e:
+                raise HTTPException(status_code=422, detail=str(e)) from e
+            _write_script_to_revision(paths, out_rev, updated_script)
+
+            if want_auto_render:
+                # Render preview in background after writing script.json.
+                run = create_run(paths, revision=out_rev, preview=True)
+                write_run(paths, run)
+
+                async def _execute_preview() -> None:
+                    timer = RunTimer()
+                    run.status = "running"
+                    run.started_at = now_jst_iso()
+                    write_run(paths, run)
+
+                    def _log(msg: str) -> None:
+                        append_run_log(paths, run.run_id, f"[{now_jst_iso()}] {msg}")
+
+                    _log(f"start preview={run.preview} revision={run.revision} (qa/autogen)")
+                    try:
+                        out_path = paths.renders_dir / f"{run.run_id}.preview.mp4"
+                        out_path.parent.mkdir(parents=True, exist_ok=True)
+                        out_path = await render_session_revision(
+                            paths,
+                            revision=out_rev,
+                            preview=True,
+                            cache_dir=settings.cache_dir,
+                            assets_store_dir=settings.assets_dir,
+                            assets_registry_path=settings.assets_registry_path,
+                            voicevox_url=settings.voicevox_url,
+                            out_path=out_path,
+                            log=_log,
+                        )
+                    except Exception as e:
+                        run.status = "failed"
+                        run.finished_at = now_jst_iso()
+                        run.duration_ms = timer.elapsed_ms()
+                        record_exception(run, e)
+                        write_run(paths, run)
+                        append_run_log(
+                            paths,
+                            run.run_id,
+                            f"[{run.finished_at}] failed: {run.error_type}: {run.error_message}",
+                        )
+                        append_run_log(paths, run.run_id, format_traceback().rstrip())
+                        return
+
+                    run.status = "succeeded"
+                    run.finished_at = now_jst_iso()
+                    run.duration_ms = timer.elapsed_ms()
+                    run.output_path = _safe_relpath(out_path)
+                    run.artifacts = [
+                        _safe_relpath(paths.revision_dir(out_rev) / "script.json"),
+                        _safe_relpath(paths.revision_dir(out_rev) / "build" / "slides.tex"),
+                        _safe_relpath(paths.revision_dir(out_rev) / "build" / "slides.pdf"),
+                        run.output_path,
+                        _safe_relpath(run_json_path(paths, run.run_id)),
+                        _safe_relpath(run_log_path(paths, run.run_id)),
+                    ]
+                    write_run(paths, run)
+                    append_run_log(
+                        paths,
+                        run.run_id,
+                        f"[{run.finished_at}] succeeded: {run.output_path} ({run.duration_ms}ms)",
+                    )
+
+                background_tasks.add_task(_execute_preview)
+
+        await _schedule_revision_thumbs(background_tasks, paths=paths, rev=out_rev)
+        return RedirectResponse(url=f"/sessions/{session_id}?rev={out_rev}", status_code=303)
 
     @app.post("/sessions/{session_id}/qa/add")
     async def add_qa_to_new_revision(

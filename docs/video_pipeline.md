@@ -95,6 +95,9 @@ MVPでは表現力を優先し、Beamer（LuaLaTeX）で「シーン=スライ�
 ### 5.2 プレビュー生成
 `script.json`に「模範解答開始位置（シーンID）」を持たせ、そこまでのページ画像で`preview.mp4`を作る。
 
+補足（自動Q&A生成連携）:
+- `docs/qa_autogen_pipeline.md` の導線では、自動生成した「概要→出題→ヒント」シーンに対して `preview.mp4` を作る（preview_until は最後のヒントで止める）。
+
 ### 5.3 最終生成
 全シーンのページ画像で`final.mp4`を作る。指定がなければ最新revisionを採用する。
 
