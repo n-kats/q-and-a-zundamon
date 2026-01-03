@@ -11,7 +11,7 @@ from ..core.speaker_faces import speaker_face_asset_name
 from ..domain.models import ImageAsset, PdfCropAsset, Scene, Script
 from .asset_credits import build_asset_credit_scenes
 from .pdf_assets import crop_pdf_bbox_to_png, render_pdf_page
-from .tex_beamer import compile_lualatex, write_beamer_tex
+from .tex_beamer import compile_lualatex, write_slides_tex
 from .video_ffmpeg import ffmpeg_concat_mp4, ffmpeg_image_audio_to_mp4
 from .voicevox import resolve_speaker_id_with_base_url, synthesize_wav_with_base_url
 from .fallback_assets import write_dummy_png, write_silence_wav
@@ -128,7 +128,7 @@ def render_scene_preview_png(
     stage_assets_for_tex(revision_assets_dir, work_dir / "assets")
     script_for_render = script.model_copy(update={"scenes": [scene]})
 
-    write_beamer_tex(script_for_render, tex_path=tex_path)
+    write_slides_tex(script_for_render, tex_path=tex_path)
     pdf_path = compile_lualatex(tex_path=tex_path, out_dir=work_dir)
     img = render_pdf_page(pdf_path=pdf_path, page=1, dpi=200)
     img.save(out_png_path, format="PNG")
@@ -241,7 +241,7 @@ async def render_session_revision(
             script_for_render = script_for_render.model_copy(update={"scenes": [*script_for_render.scenes, *credits]})
     if log:
         log(f"write tex: {tex_path}")
-    write_beamer_tex(script_for_render, tex_path=tex_path)
+    write_slides_tex(script_for_render, tex_path=tex_path)
     if log:
         log("compile lualatex")
     pdf_path = compile_lualatex(tex_path=tex_path, out_dir=build_dir)

@@ -430,7 +430,7 @@ def create_app(settings: Settings) -> FastAPI:
         from ..domain.models import ImageAsset, PdfCropAsset
         from ..rendering.fallback_assets import write_dummy_png
         from ..rendering.pdf_assets import crop_pdf_bbox_to_png, render_pdf_page
-        from ..rendering.tex_beamer import compile_lualatex, write_beamer_tex
+        from ..rendering.tex_beamer import compile_lualatex, write_slides_tex
 
         lock_path = _thumb_lock_path(paths, rev)
         lock_path.parent.mkdir(parents=True, exist_ok=True)
@@ -515,7 +515,7 @@ def create_app(settings: Settings) -> FastAPI:
                 shutil.copy2(src, tmp_build_dir / "assets" / src.name)
 
             tex_path = tmp_build_dir / "slides.tex"
-            write_beamer_tex(script, tex_path=tex_path)
+            write_slides_tex(script, tex_path=tex_path)
             pdf_path = compile_lualatex(tex_path=tex_path, out_dir=tmp_build_dir)
 
             for idx in range(1, total + 1):

@@ -6,7 +6,7 @@
 \usepackage{graphicx}
 \usepackage{xcolor}
 \usepackage{hyperref}
-\usepackage[absolute,overlay]{textpos}
+\usepackage{tikz}
 \usepackage{tcolorbox}
 \tcbuselibrary{skins}
 \hypersetup{hidelinks}
@@ -49,6 +49,8 @@
 \setlength{\TopAreaHeight}{0.70\paperheight}
 \newlength{\DialogueBarHeight}
 \setlength{\DialogueBarHeight}{0.26\paperheight}
+\newlength{\DialogueBarOffset}
+\setlength{\DialogueBarOffset}{\dimexpr\paperheight-\DialogueBarHeight\relax}
 \newlength{\SidebarBadgeHeight}
 \setlength{\SidebarBadgeHeight}{0.10\paperheight}
 \newlength{\SidebarGap}
@@ -167,57 +169,60 @@
 }
 
 \begin{document}
-\textblockorigin{0pt}{0pt}
 <% for frame in frames %>
-\begin{frame}[plain]
-  \begin{textblock*}{\paperwidth}(0pt,0pt)
-    \begin{minipage}[t][\TopAreaHeight][t]{\paperwidth}
-      \TopSplit{%
-        \MainArea{<< frame.body_tex >>}{<< paper_title >>}{<< paper_url >>}%
-      }{%
-        \RightSidebar{%
-          <% if frame.sidebar_headline %>
-            << frame.sidebar_headline|tex_escape >>
-          <% elif frame.tag %>
-            << frame.tag|tex_escape >>
-          <% else %>
-            今日の焦点
-          <% endif %>
+\begin{frame}[plain,t]
+  \begin{tikzpicture}[remember picture,overlay]
+    \node[anchor=north west,inner sep=0pt,outer sep=0pt] at (current page.north west) {%
+      \begin{minipage}[t][\TopAreaHeight][t]{\paperwidth}
+        \TopSplit{%
+          \MainArea{<< frame.body_tex >>}{<< paper_title >>}{<< paper_url >>}%
         }{%
-          <% if frame.show_sidebar_card %>
-            \RightSidebarCard{%
-              {\bfseries 質問一覧}\par
-              \vspace{0.6ex}
-              {%
-                \small
-                \setlength{\itemsep}{0.3ex}%
-                \begin{itemize}
-                  <% if questions %>
-                    <% for q in questions[:8] %>
-                      \item[○] << q >>
-                    <% endfor %>
-                  <% else %>
-                    \item[○] （質問一覧は未設定）
-                  <% endif %>
-                \end{itemize}
+          \RightSidebar{%
+            <% if frame.sidebar_headline %>
+              << frame.sidebar_headline|tex_escape >>
+            <% elif frame.tag %>
+              << frame.tag|tex_escape >>
+            <% else %>
+              今日の焦点
+            <% endif %>
+          }{%
+            <% if frame.show_sidebar_card %>
+              \RightSidebarCard{%
+                {\bfseries 質問一覧}\par
+                \vspace{0.6ex}
+                {%
+                  \small
+                  \setlength{\itemsep}{0.3ex}%
+                  \begin{itemize}
+                    <% if questions %>
+                      <% for q in questions[:8] %>
+                        \item[○] << q >>
+                      <% endfor %>
+                    <% else %>
+                      \item[○] （質問一覧は未設定）
+                    <% endif %>
+                  \end{itemize}
+                }%
               }%
-            }%
-          <% endif %>
+            <% endif %>
+          }%
         }%
-      }%
-    \end{minipage}
-  \end{textblock*}
-  \begin{textblock*}{\paperwidth}(0pt,\dimexpr\paperheight-\DialogueBarHeight\relax)
-    <% set speaker_color = "black" %>
-    <% if frame.speaker == "zundamon" %>
-      <% set speaker_color = "ZundaGreen" %>
-    <% elif frame.speaker == "metan" %>
-      <% set speaker_color = "MetanRed" %>
-    <% elif frame.speaker == "tsumugi" %>
-      <% set speaker_color = "TsumugiYellow" %>
-    <% endif %>
-    \DialogueBar{<< speaker_color >>}{<< frame.dialogue|tex_escape >>}{<< frame.left_face if frame.left_face is not none else "" >>}{<< frame.right_face if frame.right_face is not none else "" >>}
-  \end{textblock*}
+      \end{minipage}%
+    };
+    \node[anchor=north west,inner sep=0pt,outer sep=0pt] at ([yshift=-\DialogueBarOffset]current page.north west) {%
+      \begin{minipage}[t][\DialogueBarHeight][t]{\paperwidth}
+        <% set speaker_color = "black" %>
+        <% if frame.speaker == "zundamon" %>
+          <% set speaker_color = "ZundaGreen" %>
+        <% elif frame.speaker == "metan" %>
+          <% set speaker_color = "MetanRed" %>
+        <% elif frame.speaker == "tsumugi" %>
+          <% set speaker_color = "TsumugiYellow" %>
+        <% endif %>
+        \DialogueBar{<< speaker_color >>}{<< frame.dialogue|tex_escape >>}{<< frame.left_face if frame.left_face is not none else "" >>}{<< frame.right_face if frame.right_face is not none else "" >>}
+      \end{minipage}%
+    };
+  \end{tikzpicture}
 \end{frame}
 <% endfor %>
 \end{document}

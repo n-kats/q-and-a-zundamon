@@ -26,5 +26,5 @@ def test_write_beamer_tex_renders_template_without_jinja_tex_conflicts(tmp_path)
     tex = out.read_text(encoding="utf-8")
     assert tex.splitlines()[0].startswith(r"\documentclass")
     assert r"\detokenize{#1}" in tex
-    assert r"\begin{frame}[plain]" in tex
+    assert r"\begin{frame}[plain,t]" in tex
     assert "<< frames >>" not in tex

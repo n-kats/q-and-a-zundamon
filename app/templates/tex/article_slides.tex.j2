@@ -1,0 +1,210 @@
+\documentclass{article}
+\usepackage{geometry}
+% 16:9 page size with no margins (each page is one "slide").
+\geometry{paperwidth=160mm,paperheight=90mm,margin=0pt,noheadfoot}
+\pagestyle{empty}
+
+\usepackage{luatexja}
+\usepackage{luatexja-fontspec}
+\setmainfont{Noto Sans CJK JP}
+\setsansfont{Noto Sans CJK JP}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{tcolorbox}
+\tcbuselibrary{skins}
+\hypersetup{hidelinks}
+\definecolor{ZundaGreen}{HTML}{2E7D32}
+\definecolor{MetanRed}{HTML}{C62828}
+\definecolor{TsumugiYellow}{HTML}{F9A825}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0pt}
+
+\newcommand{\MaybeDialogueChar}[1]{%
+  \if\relax\detokenize{#1}\relax
+    \relax
+  \else
+    \includegraphics[height=\dimexpr\tcbtextheight\relax,keepaspectratio]{assets/#1.png}%
+  \fi
+}
+\newcommand{\MaybeDialogueCharMirrored}[1]{%
+  \if\relax\detokenize{#1}\relax
+    \relax
+  \else
+    \reflectbox{%
+      \includegraphics[height=\dimexpr\tcbtextheight\relax,keepaspectratio]{assets/#1.png}%
+    }%
+  \fi
+}
+
+\newlength{\TopAreaHeight}
+\setlength{\TopAreaHeight}{0.70\paperheight}
+\newlength{\DialogueBarHeight}
+\setlength{\DialogueBarHeight}{0.26\paperheight}
+\newlength{\SidebarBadgeHeight}
+\setlength{\SidebarBadgeHeight}{0.10\paperheight}
+\newlength{\SidebarGap}
+\setlength{\SidebarGap}{0.4ex}
+
+\newcommand{\TopSplit}[2]{%
+  \noindent\begin{minipage}[t][\TopAreaHeight][t]{0.72\linewidth}
+    #1
+  \end{minipage}
+  \hfill
+  \begin{minipage}[t][\TopAreaHeight][t]{0.27\linewidth}
+    #2
+  \end{minipage}
+}
+\newcommand{\RightSidebarBadge}[1]{%
+  \vtop{%
+    \begin{tcolorbox}[nobeforeafter,colback=black!5,colframe=black,boxrule=0.8pt,arc=0pt,left=3pt,right=3pt,top=3pt,bottom=3pt,height=\SidebarBadgeHeight,valign=center]
+      test
+      % {\small\bfseries\centering #1}
+    \end{tcolorbox}%
+  }%
+}
+\newcommand{\RightSidebarCard}[1]{%
+  \vtop{%
+    \begin{tcolorbox}[nobeforeafter,colback=black!5,colframe=black,boxrule=0.8pt,arc=0pt,left=3pt,right=3pt,top=3pt,bottom=3pt,height=\dimexpr\TopAreaHeight-\SidebarBadgeHeight-\SidebarGap\relax -1pt]
+      #1
+    \end{tcolorbox}%
+  }%
+}
+\newcommand{\RightSidebar}[2]{%
+  \begin{minipage}[b][\TopAreaHeight][t]{\linewidth}
+    \RightSidebarBadge{#1}
+    \vspace{\SidebarGap}
+    #2
+  \end{minipage}
+}
+\newcommand{\DialogueBar}[4]{%
+  \begin{tcolorbox}[
+    nobeforeafter,
+    colback=black!5,
+    colframe=#1!70!black,
+    boxrule=0.8pt,
+    arc=0pt,
+    left=0pt,
+    right=0pt,
+    top=0pt,
+    bottom=0pt,
+    height=\DialogueBarHeight,
+    valign=center,
+  ]
+    \if\relax\detokenize{#3}\relax
+      \if\relax\detokenize{#4}\relax
+        \begin{minipage}[c][\tcbtextheight][c]{0.98\linewidth}
+          {\normalsize\raggedright #2}
+        \end{minipage}
+      \else
+        \begin{minipage}[c][\tcbtextheight][c]{0.82\linewidth}
+          {\normalsize\raggedright #2}
+        \end{minipage}
+        \hfill
+        \begin{minipage}[c][\tcbtextheight][c]{0.16\linewidth}
+          \begin{flushright}
+            \MaybeDialogueChar{#4}
+          \end{flushright}
+        \end{minipage}
+      \fi
+    \else
+      \if\relax\detokenize{#4}\relax
+        \begin{minipage}[c][\tcbtextheight][c]{0.16\linewidth}
+          \begin{flushleft}
+            \MaybeDialogueCharMirrored{#3}
+          \end{flushleft}
+        \end{minipage}
+        \hfill
+        \begin{minipage}[c][\tcbtextheight][c]{0.82\linewidth}
+          {\normalsize\raggedright #2}
+        \end{minipage}
+      \else
+        \begin{minipage}[c][\tcbtextheight][c]{0.14\linewidth}
+          \begin{flushleft}
+            \MaybeDialogueCharMirrored{#3}
+          \end{flushleft}
+        \end{minipage}
+        \hfill
+        \begin{minipage}[c][\tcbtextheight][c]{0.70\linewidth}
+          {\normalsize\raggedright #2}
+        \end{minipage}
+        \hfill
+        \begin{minipage}[c][\tcbtextheight][c]{0.14\linewidth}
+          \begin{flushright}
+            \MaybeDialogueChar{#4}
+          \end{flushright}
+        \end{minipage}
+      \fi
+    \fi
+  \end{tcolorbox}
+}
+\newcommand{\MainFooter}[2]{%
+  \begin{flushleft}
+    {\tiny #1 #2}
+  \end{flushleft}
+}
+\newcommand{\MainArea}[3]{%
+  % \vspace{0pt}
+  \begin{tcolorbox}[nobeforeafter,colback=white,colframe=black,boxrule=0.8pt,arc=0pt,left=4pt,right=4pt,top=3pt,bottom=3pt,height=\TopAreaHeight,valign=top,enhanced]
+    \begin{minipage}[t][\tcbtextheight][t]{\tcbtextwidth}
+      #1
+      \vfill
+      \MainFooter{#2}{#3}
+    \end{minipage}
+  \end{tcolorbox}
+}
+
+\begin{document}
+<% for frame in frames %>
+% Each iteration is a single "slide" page.
+\noindent\begin{minipage}[t][\paperheight][t]{\paperwidth}
+  \begin{minipage}[t][\TopAreaHeight][t]{\paperwidth}
+    \TopSplit{%
+      \MainArea{<< frame.body_tex >>}{<< paper_url >>}{<< paper_title >>}%
+    }{%
+      \RightSidebar{%
+        <% if frame.sidebar_headline %>
+          << frame.sidebar_headline|tex_escape >>
+        <% elif frame.tag %>
+          << frame.tag|tex_escape >>
+        <% endif %>
+      }{%
+        <% if frame.show_sidebar_card %>
+          \RightSidebarCard{%
+            {\bfseries 質問一覧}\par
+            \vspace{0.6ex}
+            {%
+              \small
+              \setlength{\itemsep}{0.3ex}%
+              \begin{itemize}
+                <% if questions %>
+                  <% for q in questions[:8] %>
+                    \item[○] << q >>
+                  <% endfor %>
+                <% else %>
+                  \item[○] （質問一覧は未設定）
+                <% endif %>
+              \end{itemize}
+            }%
+          }%
+        <% endif %>
+      }%
+    }%
+  \end{minipage}
+  \vspace*{\dimexpr\paperheight-\TopAreaHeight-\DialogueBarHeight\relax}
+  <% set speaker_color = "black" %>
+  <% if frame.speaker == "zundamon" %>
+    <% set speaker_color = "ZundaGreen" %>
+  <% elif frame.speaker == "metan" %>
+    <% set speaker_color = "MetanRed" %>
+  <% elif frame.speaker == "tsumugi" %>
+    <% set speaker_color = "TsumugiYellow" %>
+  <% endif %>
+  \DialogueBar{<< speaker_color >>}{<< frame.dialogue|tex_escape >>}{<< frame.left_face if frame.left_face is not none else "" >>}{<< frame.right_face if frame.right_face is not none else "" >>}
+\end{minipage}
+<% if not loop.last %>
+\newpage
+<% endif %>
+<% endfor %>
+\end{document}
