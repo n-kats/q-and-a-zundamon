@@ -5,6 +5,7 @@ from pathlib import Path
 from collections.abc import Callable
 
 from ..core.sessions import SessionPaths
+from ..core.paper_pdf import ensure_paper_pdf_available
 from ..core.assets_registry import find_asset_macro_names, load_assets_registry
 from ..core.assets_registry import index_assets_registry_by_name
 from ..core.speaker_faces import speaker_face_asset_name
@@ -15,6 +16,7 @@ from .tex_slides import compile_lualatex, write_slides_tex
 from .video_ffmpeg import ffmpeg_concat_mp4, ffmpeg_image_audio_to_mp4
 from .voicevox import resolve_speaker_id_with_base_url, synthesize_wav_with_base_url
 from .fallback_assets import write_dummy_png, write_silence_wav
+from .wav_utils import pad_wav_bytes
 
 
 def load_script(script_path: Path) -> Script:
@@ -94,7 +96,13 @@ def render_scene_preview_png(
     revision_assets_dir = rev_dir / "assets"
     revision_assets_dir.mkdir(parents=True, exist_ok=True)
 
-    uploaded_pdf = Path(cache_dir) / "uploads" / paths.session_id / "paper.pdf"
+    # Best-effort: prefer persistent upload PDF, else cached download, else legacy cache.
+    # Draft previews should not try to download; missing PDFs will result in dummy assets.
+    uploaded_pdf = (paths.meta_dir / "paper.pdf")
+    if not uploaded_pdf.exists():
+        uploaded_pdf = Path(cache_dir) / "downloads" / paths.session_id / "paper.pdf"
+    if not uploaded_pdf.exists():
+        uploaded_pdf = Path(cache_dir) / "uploads" / paths.session_id / "paper.pdf"
 
     for name, asset in script.assets.items():
         asset_png_path = revision_assets_dir / f"{name}.png"
@@ -189,9 +197,8 @@ async def render_session_revision(
     revision_assets_dir = rev_dir / "assets"
     revision_assets_dir.mkdir(parents=True, exist_ok=True)
 
-    # Resolve PDF path for pdf_crop assets
-    # For MVP we store uploaded pdf at: _cache/uploads/<session_id>/paper.pdf
-    uploaded_pdf = Path(cache_dir) / "uploads" / paths.session_id / "paper.pdf"
+    # Resolve PDF path for pdf_crop assets (download cache can be purged and re-downloaded).
+    uploaded_pdf = await ensure_paper_pdf_available(paths=paths, cache_dir=cache_dir, script=script, timeout_s=30.0)
 
     # Generate asset images
     if log:
@@ -272,10 +279,20 @@ async def render_session_revision(
             speaker_cache[speaker_key] = speaker_id
         wav_path = audio_dir / f"{idx:04d}_{scene.id}.wav"
         try:
-            wav_bytes = await synthesize_wav_with_base_url(scene.dialogue, speaker_id=speaker_id, base_url=voicevox_url)
-            wav_path.write_bytes(wav_bytes)
+            if (scene.dialogue or "").strip():
+                wav_bytes = await synthesize_wav_with_base_url(scene.dialogue, speaker_id=speaker_id, base_url=voicevox_url)
+                wav_bytes = pad_wav_bytes(
+                    wav_bytes=wav_bytes,
+                    pre_ms=scene.timing.pre_ms,
+                    post_ms=scene.timing.post_ms,
+                )
+                wav_path.write_bytes(wav_bytes)
+            else:
+                seconds = max(1.0, (float(scene.timing.pre_ms + scene.timing.post_ms) / 1000.0))
+                write_silence_wav(wav_path, seconds=seconds)
         except Exception:
-            write_silence_wav(wav_path, seconds=1.0)
+            seconds = max(1.0, (float(scene.timing.pre_ms + scene.timing.post_ms) / 1000.0))
+            write_silence_wav(wav_path, seconds=seconds)
 
         slide_path = slide_images[idx - 1]
         if not slide_path.exists():

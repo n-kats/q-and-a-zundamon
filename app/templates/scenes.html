@@ -11,6 +11,15 @@
 
   <div class="sep"></div>
 
+  {% if preview_status and preview_status.error %}
+    <div class="card" style="border-color:#fecaca; background:#fff1f2;">
+      <div style="font-weight: 600; color:#b91c1c;">プレビュー画像（スライドサムネ）生成に失敗しました</div>
+      <div class="mono" style="margin-top: 6px; white-space: pre-wrap; color:#7f1d1d;">{{ preview_status.error }}</div>
+      <div class="muted" style="margin-top: 6px;">PDFの場所（アップロード/URL）やTeX/latexmkの実行状況を確認してください。</div>
+    </div>
+    <div class="sep"></div>
+  {% endif %}
+
   {% if scenes %}
     <div class="cards" id="scene-cards">
       {% for s in scenes %}

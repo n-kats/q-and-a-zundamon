@@ -82,7 +82,14 @@
     <button id="preview-btn" class="btn" type="button" style="margin: 0 0 10px;">プレビュー更新</button>
     <div id="preview-container">
       {% if thumb_url %}
-        <a id="preview-link" href="{{ thumb_url }}" target="_blank" rel="noreferrer">
+        <a
+          id="preview-link"
+          href="{{ thumb_url }}"
+          style="display:block; cursor: zoom-in;"
+          data-preview-type="image"
+          data-preview-src="{{ thumb_url }}"
+          onclick="openPreviewModal(this); return false;"
+        >
           <img
             id="preview-img"
             src="{{ thumb_url }}"
@@ -200,6 +207,33 @@
   </div>
 
   <script>
+    window.openPreviewModal = (el) => {
+      const modal = document.getElementById("preview-modal");
+      const frame = document.getElementById("preview-modal-frame");
+      if (!modal || !frame || !el) return;
+      const src = String(el.getAttribute("data-preview-src") || el.getAttribute("href") || "");
+      if (!src) return;
+      frame.innerHTML = "";
+      const img = document.createElement("img");
+      img.src = src;
+      img.alt = "preview";
+      img.style.width = "100%";
+      img.style.maxHeight = "80vh";
+      img.style.objectFit = "contain";
+      frame.appendChild(img);
+      modal.style.display = "flex";
+    };
+    window.closePreviewModal = () => {
+      const modal = document.getElementById("preview-modal");
+      const frame = document.getElementById("preview-modal-frame");
+      if (!modal || !frame) return;
+      modal.style.display = "none";
+      frame.innerHTML = "";
+    };
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") window.closePreviewModal();
+    });
+
     function setStatus(kind, message) {
       const el = document.getElementById("status");
       if (!message) {
@@ -269,8 +303,13 @@
 
       link = document.createElement("a");
       link.id = "preview-link";
-      link.target = "_blank";
-      link.rel = "noreferrer";
+      link.style.display = "block";
+      link.style.cursor = "zoom-in";
+      link.setAttribute("data-preview-type", "image");
+      link.addEventListener("click", (e) => {
+        e.preventDefault();
+        window.openPreviewModal(link);
+      });
 
       img = document.createElement("img");
       img.id = "preview-img";
@@ -281,6 +320,11 @@
       img.style.borderRadius = "10px";
       img.style.border = "1px solid #e5e7eb";
       img.style.background = "#f9fafb";
+      img.style.cursor = "zoom-in";
+      img.addEventListener("click", (e) => {
+        e.preventDefault();
+        window.openPreviewModal(link);
+      });
 
       link.appendChild(img);
       container.appendChild(link);
@@ -338,6 +382,7 @@
         pre.onload = () => {
           img.src = busted;
           link.href = busted;
+          link.setAttribute("data-preview-src", busted);
           _setPreviewProgress("");
           setStatus("ok", "プレビューを更新しました。");
           if (previewDisplayed) previewDisplayed.textContent = "表示中: 編集中プレビュー（未保存）";
@@ -347,6 +392,7 @@
         pre.onerror = () => {
           img.src = busted;
           link.href = busted;
+          link.setAttribute("data-preview-src", busted);
           _setPreviewProgress("");
           setStatus("info", "プレビュー画像を読み込み中です（少し待って再表示してください）。");
           if (previewDisplayed) previewDisplayed.textContent = "表示中: 編集中プレビュー（未保存）";
@@ -367,4 +413,20 @@
     }
     if (revPreviewPoll) setTimeout(pollRevPreviewStatus, 900);
   </script>
+
+  <div
+    id="preview-modal"
+    style="display:none; position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 1000; align-items: center; justify-content: center; padding: 18px;"
+    onclick="if (event.target === this) closePreviewModal()"
+    role="dialog"
+    aria-modal="true"
+  >
+    <div style="width: min(1100px, 96vw); background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.25);">
+      <div style="display:flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-bottom: 1px solid #e5e7eb;">
+        <div class="muted">プレビュー</div>
+        <button class="btn" type="button" onclick="closePreviewModal()">閉じる</button>
+      </div>
+      <div id="preview-modal-frame" style="padding: 12px;"></div>
+    </div>
+  </div>
 {% endblock %}

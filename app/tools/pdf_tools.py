@@ -112,10 +112,10 @@ def dispatch_tool_call(
                 shutil.rmtree(cache_root)
             return ToolResult(message="purged all cache", data={"cache_dir": str(cache_root)})
         if purge_args.mode == "pdf":
-            uploads = cache_root / "uploads"
-            if uploads.exists():
-                shutil.rmtree(uploads)
-            return ToolResult(message="purged pdf cache", data={"path": str(uploads)})
+            downloads = cache_root / "downloads"
+            if downloads.exists():
+                shutil.rmtree(downloads)
+            return ToolResult(message="purged pdf download cache", data={"path": str(downloads)})
         if purge_args.mode == "pages":
             pages_dir = cache_root / "pages"
             if pages_dir.exists():

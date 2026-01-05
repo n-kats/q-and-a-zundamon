@@ -16,6 +16,7 @@ def _settings(tmp_path: Path) -> Settings:
         cache_dir=str(tmp_path / "_cache"),
         assets_dir=str(tmp_path / "_data" / "assets"),
         assets_registry_path=str(tmp_path / "_data" / "assets" / "registry.json"),
+        costs_config_path="configs/inference_costs.json",
         voicevox_url="http://localhost:50021",
         app_port=8000,
         app_host="127.0.0.1",
@@ -41,11 +42,11 @@ async def test_cache_purge_requires_confirm(tmp_path: Path) -> None:
 
 
 @pytest.mark.anyio
-async def test_cache_purge_pdf_deletes_uploads(tmp_path: Path) -> None:
+async def test_cache_purge_pdf_deletes_downloads(tmp_path: Path) -> None:
     cache_dir = tmp_path / "_cache"
-    uploads = cache_dir / "uploads"
-    uploads.mkdir(parents=True)
-    (uploads / "x.txt").write_text("x", encoding="utf-8")
+    downloads = cache_dir / "downloads"
+    downloads.mkdir(parents=True)
+    (downloads / "x.txt").write_text("x", encoding="utf-8")
 
     app = create_app(_settings(tmp_path))
     body = urllib.parse.urlencode({"mode": "pdf", "confirm": "yes", "return_to": "/"}).encode()
@@ -61,4 +62,4 @@ async def test_cache_purge_pdf_deletes_uploads(tmp_path: Path) -> None:
     )
     assert status == 303
     assert headers.get("location") == "/"
-    assert not uploads.exists()
+    assert not downloads.exists()

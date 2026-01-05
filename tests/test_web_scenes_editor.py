@@ -22,6 +22,7 @@ def _settings_with_voicevox(tmp_path: Path, *, voicevox_url: str) -> Settings:
         cache_dir=str(tmp_path / "_cache"),
         assets_dir=str(tmp_path / "_data" / "assets"),
         assets_registry_path=str(tmp_path / "_data" / "assets" / "registry.json"),
+        costs_config_path="configs/inference_costs.json",
         voicevox_url=voicevox_url,
         app_port=8000,
         app_host="127.0.0.1",

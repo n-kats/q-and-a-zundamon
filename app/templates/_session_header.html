@@ -16,7 +16,7 @@
         </select>
       </label>
     {% else %}
-      <span class="muted">revision {{ rev }}</span>
+      <span class="muted">revision {% if rev and rev >= 1 %}{{ rev }}{% else %}未生成{% endif %}</span>
     {% endif %}
 
     {% for b in header_nav %}
@@ -26,9 +26,9 @@
 
   {% if run_status and run_status.running %}
     <div id="header-run-status" class="muted" style="flex-basis: 100%;">
-      生成中…（{% if run_status.preview %}preview{% else %}final{% endif %} / revision {{ run_status.revision }}）
+      動画生成中…（revision {{ run_status.revision }}）
       {% if run_status.log_url %}
-        <a class="mono" href="{{ run_status.log_url }}">log</a>
+        <button class="btn" type="button" onclick="openTextModal('{{ run_status.log_url }}', 'run log')">log</button>
       {% endif %}
     </div>
   {% endif %}

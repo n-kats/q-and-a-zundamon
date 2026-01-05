@@ -22,6 +22,7 @@ class Settings:
     cache_dir: str
     assets_dir: str
     assets_registry_path: str
+    costs_config_path: str
     voicevox_url: str
     app_port: int
     # Host-side published address (docker compose "ports"). Bind inside container is always 0.0.0.0.
@@ -33,6 +34,7 @@ DEFAULT_SETTINGS = Settings(
     cache_dir="_cache",
     assets_dir="_data/assets",
     assets_registry_path="configs/assets.json",
+    costs_config_path="configs/inference_costs.json",
     voicevox_url="http://localhost:50021",
     app_port=8000,
     app_host="127.0.0.1",
@@ -56,6 +58,7 @@ def load_settings(environ: Mapping[str, str] | None = None) -> Settings:
     assets_registry_path = (
         environ_map.get("ASSETS_REGISTRY_PATH") or ""
     ).strip() or DEFAULT_SETTINGS.assets_registry_path
+    costs_config_path = (environ_map.get("COSTS_CONFIG_PATH") or "").strip() or DEFAULT_SETTINGS.costs_config_path
     voicevox_url = (environ_map.get("VOICEVOX_URL") or DEFAULT_SETTINGS.voicevox_url).rstrip("/")
     app_port = _env_int("APP_PORT", DEFAULT_SETTINGS.app_port)
     app_host = (environ_map.get("APP_HOST") or DEFAULT_SETTINGS.app_host).strip()
@@ -65,6 +68,7 @@ def load_settings(environ: Mapping[str, str] | None = None) -> Settings:
         cache_dir=cache_dir,
         assets_dir=assets_dir,
         assets_registry_path=assets_registry_path,
+        costs_config_path=costs_config_path,
         voicevox_url=voicevox_url,
         app_port=app_port,
         app_host=app_host,

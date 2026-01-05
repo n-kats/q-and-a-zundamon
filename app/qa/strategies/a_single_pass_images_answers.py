@@ -41,7 +41,7 @@ def run_a_single_pass_images_answers(
         input=inp,
         timeout_s=controls.budget.timeout_s,
         model=AnswerSet,
+        operation="qa_answers",
     )
     validate_answer_set(ans, question_set=question_set)
     return ans
-

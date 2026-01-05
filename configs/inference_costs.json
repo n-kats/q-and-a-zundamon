@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-01-05",
+  "sources": {
+    "openai_pricing_page": "https://openai.com/api/pricing/",
+    "openai_gpt_5_2_pricing": "https://platform.openai.com/docs/models/gpt-5.2#pricing",
+    "openai_gpt_4_1_pricing": "https://platform.openai.com/docs/models/gpt-4.1#pricing",
+    "retrieved_at": "2026-01-05"
+  },
+  "usd_jpy": {
+    "rate": 156.93,
+    "date": "2026-01-02",
+    "source": "https://api.frankfurter.dev/v1/latest?base=USD&symbols=JPY"
+  },
+  "models": {
+    "gpt-5.2": {
+      "input_per_1m_usd": 1.75,
+      "cached_input_per_1m_usd": 0.175,
+      "output_per_1m_usd": 14.0
+    },
+    "gpt-5.2-pro": {
+      "input_per_1m_usd": 3.5,
+      "cached_input_per_1m_usd": 0.35,
+      "output_per_1m_usd": 28.0
+    },
+    "gpt-5-mini": {
+      "input_per_1m_usd": 0.25,
+      "cached_input_per_1m_usd": 0.025,
+      "output_per_1m_usd": 2.0
+    },
+    "gpt-5-nano": {
+      "input_per_1m_usd": 0.05,
+      "cached_input_per_1m_usd": 0.005,
+      "output_per_1m_usd": 0.4
+    },
+    "gpt-5": {
+      "input_per_1m_usd": 1.25,
+      "cached_input_per_1m_usd": 0.125,
+      "output_per_1m_usd": 10.0
+    },
+    "gpt-5-pro": {
+      "input_per_1m_usd": 2.5,
+      "cached_input_per_1m_usd": 0.25,
+      "output_per_1m_usd": 20.0
+    },
+    "gpt-4.1": {
+      "input_per_1m_usd": 2.0,
+      "cached_input_per_1m_usd": 0.5,
+      "output_per_1m_usd": 8.0
+    },
+    "gpt-4.1-mini": {
+      "input_per_1m_usd": 0.4,
+      "cached_input_per_1m_usd": 0.1,
+      "output_per_1m_usd": 1.6
+    },
+    "gpt-4.1-nano": {
+      "input_per_1m_usd": 0.1,
+      "cached_input_per_1m_usd": 0.025,
+      "output_per_1m_usd": 0.4
+    }
+  }
+}

@@ -48,7 +48,7 @@
     <form action="/cache/purge" method="post">
       <label>キャッシュ削除</label>
       <select name="mode" style="width:100%; padding:8px; border-radius:8px; border:1px solid #d1d5db;">
-        <option value="pdf">全PDF（アップロード/ダウンロード）</option>
+        <option value="pdf">全PDF（ダウンロードキャッシュ）</option>
         <option value="pages">全ページ画像</option>
         <option value="all">すべて</option>
       </select>
@@ -59,7 +59,7 @@
       <input type="hidden" name="return_to" value="/" />
       <div style="height:10px"></div>
       <button class="btn" type="submit">削除</button>
-      <p class="muted" style="margin-bottom:0;">※ `revisions/` 等の成果物は消しません。</p>
+      <p class="muted" style="margin-bottom:0;">※ 手動アップロードPDFはセッション配下に保持し、この操作では消しません。</p>
     </form>
   </div>
 

@@ -3,10 +3,10 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from openai import APIStatusError, OpenAI
+from openai import APIStatusError, APITimeoutError, OpenAI
 from openai.types.responses import ParsedResponse
 from pydantic import BaseModel
 
@@ -51,6 +51,7 @@ class LlmClient(Protocol):
         *,
         input: Any,
         model: type[BaseModel],
+        operation: str | None = None,
         timeout_s: float | None = None,
     ) -> BaseModel:
         """Return a Pydantic model parsed via OpenAI Structured Outputs."""
@@ -88,7 +89,8 @@ class OpenAIResponsesClient:
     api_key: str
     model: str
     base_url: str = "https://api.openai.com/v1"
-    timeout_s: float = 60.0
+    timeout_s: float = 300.0
+    _usage_events: list[dict[str, Any]] = field(default_factory=list, init=False, repr=False, compare=False)
 
     @staticmethod
     def from_env(
@@ -100,7 +102,14 @@ class OpenAIResponsesClient:
             raise ValueError("OPENAI_API_KEY is required")
         model = (model_override or "").strip() or (env.get("OPENAI_MODEL") or "").strip() or "gpt-4.1-mini"
         base_url = (env.get("OPENAI_BASE_URL") or "").strip() or "https://api.openai.com/v1"
-        return OpenAIResponsesClient(api_key=api_key, model=model, base_url=base_url.rstrip("/"))
+        timeout_s = 300.0
+        raw_timeout = (env.get("OPENAI_TIMEOUT_S") or "").strip()
+        if raw_timeout:
+            try:
+                timeout_s = float(raw_timeout)
+            except ValueError:
+                pass
+        return OpenAIResponsesClient(api_key=api_key, model=model, base_url=base_url.rstrip("/"), timeout_s=timeout_s)
 
     def _client(self, *, timeout_s: float | None) -> OpenAI:
         effective_timeout = self.timeout_s if timeout_s is None else float(timeout_s)
@@ -111,6 +120,7 @@ class OpenAIResponsesClient:
         *,
         input: Any,
         model: type[BaseModel],
+        operation: str | None = None,
         timeout_s: float | None = None,
     ) -> BaseModel:
         """Parse a Pydantic model using Responses API Structured Outputs."""
@@ -123,11 +133,29 @@ class OpenAIResponsesClient:
                 text_format=model,  # SDK converts Pydantic -> JSON Schema
                 store=False,
             )
+        except APITimeoutError as e:
+            effective_timeout = self.timeout_s if timeout_s is None else float(timeout_s)
+            raise TimeoutError(f"OpenAI request timed out (timeout={effective_timeout}s)") from e
         except APIStatusError as e:
             request_id = e.response.headers.get("x-request-id") or e.response.headers.get("request-id") or ""
             body_preview = (e.response.text or "")[:2000]
             rid = f" request_id={request_id}" if request_id else ""
             raise ValueError(f"OpenAI Responses API error {e.status_code}{rid}: {body_preview}") from e
+
+        usage = getattr(parsed, "usage", None)
+        if usage is not None:
+            try:
+                self._usage_events.append(
+                    {
+                        "provider": "openai",
+                        "api": "responses.parse",
+                        "operation": (operation or "").strip() or None,
+                        "model": self.model,
+                        "usage": usage.model_dump(),
+                    }
+                )
+            except Exception:
+                pass
 
         if parsed.output_parsed is None:
             # Fallback: try output_text as JSON (shouldn't happen for parse()).
@@ -142,6 +170,11 @@ class OpenAIResponsesClient:
         if isinstance(parsed.output_parsed, BaseModel):
             return parsed.output_parsed
         return model.model_validate(parsed.output_parsed)
+
+    def take_usage_events(self) -> list[dict[str, Any]]:
+        out = list(self._usage_events)
+        self._usage_events.clear()
+        return out
 
     def generate_json(
         self,
@@ -165,6 +198,7 @@ class OpenAIResponsesClient:
         *,
         input: Any,
         json_schema: Mapping[str, Any],
+        operation: str | None = None,
         max_output_tokens: int | None = None,
         timeout_s: float | None = None,
         metadata: Mapping[str, Any] | None = None,
@@ -192,11 +226,29 @@ class OpenAIResponsesClient:
 
         try:
             resp = client.responses.create(**kwargs)
+        except APITimeoutError as e:
+            effective_timeout = self.timeout_s if timeout_s is None else float(timeout_s)
+            raise TimeoutError(f"OpenAI request timed out (timeout={effective_timeout}s)") from e
         except APIStatusError as e:
             request_id = e.response.headers.get("x-request-id") or e.response.headers.get("request-id") or ""
             body_preview = (e.response.text or "")[:2000]
             rid = f" request_id={request_id}" if request_id else ""
             raise ValueError(f"OpenAI Responses API error {e.status_code}{rid}: {body_preview}") from e
+
+        usage = getattr(resp, "usage", None)
+        if usage is not None:
+            try:
+                self._usage_events.append(
+                    {
+                        "provider": "openai",
+                        "api": "responses.create",
+                        "operation": (operation or "").strip() or None,
+                        "model": self.model,
+                        "usage": usage.model_dump(),
+                    }
+                )
+            except Exception:
+                pass
 
         output_text: str | None = None
         for item in resp.output or []:

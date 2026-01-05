@@ -21,6 +21,13 @@
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{0pt}
 
+\newcommand{\Asset}[1]{%
+  \includegraphics[width=\linewidth,keepaspectratio]{assets/#1.png}%
+}
+\newcommand{\AssetW}[2]{%
+  \includegraphics[width=#2,keepaspectratio]{assets/#1.png}%
+}
+
 \newcommand{\MaybeDialogueChar}[1]{%
   \if\relax\detokenize{#1}\relax
     \relax
@@ -59,8 +66,7 @@
 \newcommand{\RightSidebarBadge}[1]{%
   \vtop{%
     \begin{tcolorbox}[nobeforeafter,colback=black!5,colframe=black,boxrule=0.8pt,arc=0pt,left=3pt,right=3pt,top=3pt,bottom=3pt,height=\SidebarBadgeHeight,valign=center]
-      test
-      % {\small\bfseries\centering #1}
+      {\small\bfseries\centering #1}
     \end{tcolorbox}%
   }%
 }
@@ -139,18 +145,29 @@
     \fi
   \end{tcolorbox}
 }
-\newcommand{\MainFooter}[2]{%
+\newcommand{\MainFooter}[3]{%
   \begin{flushleft}
-    {\tiny #1 #2}
+    {\tiny #1\par #2\par #3}
   \end{flushleft}
 }
-\newcommand{\MainArea}[3]{%
+\newlength{\MainFooterHeight}
+\setlength{\MainFooterHeight}{0.16\TopAreaHeight}
+\newlength{\MainContentHeight}
+\newcommand{\MainAsset}[1]{%
+  \includegraphics[width=0.98\linewidth,height=\MainContentHeight,keepaspectratio]{assets/#1.png}%
+}
+\newcommand{\MainAssetH}[2]{%
+  \includegraphics[width=0.98\linewidth,height=#2,keepaspectratio]{assets/#1.png}%
+}
+\newcommand{\MainArea}[4]{%
   % \vspace{0pt}
   \begin{tcolorbox}[nobeforeafter,colback=white,colframe=black,boxrule=0.8pt,arc=0pt,left=4pt,right=4pt,top=3pt,bottom=3pt,height=\TopAreaHeight,valign=top,enhanced]
-    \begin{minipage}[t][\tcbtextheight][t]{\tcbtextwidth}
+    \setlength{\MainContentHeight}{\dimexpr\tcbtextheight-\MainFooterHeight\relax}%
+    \begin{minipage}[t][\MainContentHeight][t]{\tcbtextwidth}
       #1
-      \vfill
-      \MainFooter{#2}{#3}
+    \end{minipage}\par
+    \begin{minipage}[b][\MainFooterHeight][b]{\tcbtextwidth}
+      \MainFooter{#2}{#3}{#4}
     \end{minipage}
   \end{tcolorbox}
 }
@@ -161,7 +178,7 @@
 \noindent\begin{minipage}[t][\paperheight][t]{\paperwidth}
   \begin{minipage}[t][\TopAreaHeight][t]{\paperwidth}
     \TopSplit{%
-      \MainArea{<< frame.body_tex >>}{<< paper_url >>}{<< paper_title >>}%
+      \MainArea{<< frame.body_tex >>}{<< paper_authors >>}{<< paper_title >>}{<< paper_url >>}%
     }{%
       \RightSidebar{%
         <% if frame.sidebar_headline %>
@@ -172,21 +189,34 @@
       }{%
         <% if frame.show_sidebar_card %>
           \RightSidebarCard{%
-            {\bfseries 質問一覧}\par
-            \vspace{0.6ex}
-            {%
-              \small
-              \setlength{\itemsep}{0.3ex}%
-              \begin{itemize}
-                <% if questions %>
-                  <% for q in questions[:8] %>
-                    \item[○] << q >>
-                  <% endfor %>
-                <% else %>
-                  \item[○] （質問一覧は未設定）
-                <% endif %>
-              \end{itemize}
-            }%
+            <% if frame.sidebar_card_mode == "blank" %>
+              \vspace*{0pt}%
+            <% elif frame.sidebar_card_mode == "current" and frame.sidebar_question_short %>
+              {\bfseries 第<< frame.sidebar_question_index if frame.sidebar_question_index is not none else "" >>問}\par
+              \vspace{0.6ex}
+              {%
+                \small
+                << frame.sidebar_question_short|tex_escape >>
+              }%
+            <% else %>
+              {\bfseries 質問一覧}\par
+              \vspace{0.6ex}
+              {%
+                \small
+                \setlength{\itemsep}{0.3ex}%
+                \begin{itemize}
+                  <% if questions %>
+                    <% set n = frame.sidebar_question_index if frame.sidebar_question_index is not none else 8 %>
+                    <% if n < 0 %><% set n = 0 %><% endif %>
+                    <% for q in questions[:n] %>
+                      \item[○] << q >>
+                    <% endfor %>
+                  <% else %>
+                    \item[○] （質問一覧は未設定）
+                  <% endif %>
+                \end{itemize}
+              }%
+            <% endif %>
           }%
         <% endif %>
       }%

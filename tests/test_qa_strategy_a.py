@@ -20,12 +20,14 @@ class _FakeLlm:
         input: Any,
         timeout_s: float | None = None,
         model: Any,
+        operation: str | None = None,
     ) -> Any:
         self.calls.append(
             {
                 "input": input,
                 "timeout_s": timeout_s,
                 "model": model,
+                "operation": operation,
             }
         )
         return QuestionSet(
@@ -34,6 +36,8 @@ class _FakeLlm:
                     id="q1",
                     difficulty=1,
                     question="a？",
+                    question_short="aの要点",
+                    reaction="w",
                     expected_output="one_sentence",
                     hints=["h1", "h2", "h3"],
                     answer_checklist=["c1", "c2"],
@@ -43,6 +47,8 @@ class _FakeLlm:
                     id="q2",
                     difficulty=2,
                     question="b？",
+                    question_short="bの要点",
+                    reaction="w",
                     expected_output="one_sentence",
                     hints=["h1", "h2", "h3"],
                     answer_checklist=["c1", "c2"],
@@ -52,6 +58,8 @@ class _FakeLlm:
                     id="q3",
                     difficulty=3,
                     question="c？",
+                    question_short="cの要点",
+                    reaction="w",
                     expected_output="one_sentence",
                     hints=["h1", "h2", "h3"],
                     answer_checklist=["c1", "c2"],

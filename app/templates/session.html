@@ -2,10 +2,10 @@
 {% block content %}
   {% set latest_rev = (revisions[-1] if revisions else rev) %}
   {% set header_label = "セッション" %}
-  {% set header_nav = [
-    {"label": "sessions", "href": "/"},
-    {"label": "シーン一覧", "href": "/sessions/" ~ session_id ~ "/scenes?rev=" ~ latest_rev},
-  ] %}
+  {% set header_nav = [{"label": "sessions", "href": "/"}] %}
+  {% if revisions %}
+    {% set header_nav = header_nav + [{"label": "シーン一覧", "href": "/sessions/" ~ session_id ~ "/scenes?rev=" ~ latest_rev}] %}
+  {% endif %}
   {% set rev_select_base_path = "/sessions/" ~ session_id %}
   <div style="margin-bottom: 14px;">
     {% include "_session_header.html" %}
@@ -15,33 +15,81 @@
     <div class="card">
       <div style="display:flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
         <h2 style="margin:0;">生成</h2>
-        <div class="muted">revision <span class="mono">{{ rev }}</span></div>
+        <div class="muted">revision <span class="mono">{{ rev }}</span>{% if not revisions %}（未生成）{% endif %}</div>
       </div>
 
       <div style="display:flex; gap: 10px; flex-wrap: wrap; margin-top: 10px;">
-        <form action="/sessions/{{ session_id }}/render?preview=1&revision={{ rev }}" method="post" style="margin:0;">
-          <button class="btn" type="submit">{% if latest_preview_run and latest_preview_run.output_path %}質問・模範解答再生成{% else %}質問・模範解答生成{% endif %}</button>
-        </form>
         <form action="/sessions/{{ session_id }}/render?revision={{ rev }}" method="post" style="margin:0;">
-          <button class="btn primary" type="submit">最終生成</button>
+          <button class="btn primary" type="submit" {% if (not revisions) or (run_status and run_status.running) %}disabled{% endif %}>動画生成</button>
         </form>
-        <a class="btn" href="/sessions/{{ session_id }}/scenes?rev={{ latest_rev }}">シーン一覧</a>
+        {% if revisions %}
+          <a class="btn" href="/sessions/{{ session_id }}/scenes?rev={{ latest_rev }}">シーン一覧</a>
+        {% else %}
+          <span class="muted">※ 自動質問生成を実行すると revision 1 が作られます。</span>
+        {% endif %}
       </div>
 
       <div class="sep"></div>
-      <h3 style="margin:0 0 8px;">動画プレビュー</h3>
-      {% if latest_preview_run and latest_preview_run.output_path %}
-        <p style="margin:0 0 10px;"><a class="mono" href="/files/{{ latest_preview_run.output_path }}">{{ latest_preview_run.output_path }}</a></p>
+      <h3 style="margin:0 0 8px;">動画</h3>
+      {% if latest_question_video_run and latest_question_video_run.output_path %}
+        <div class="muted" style="margin:0 0 6px;">出題動画（ヒントまで）</div>
+        <p style="margin:0 0 10px;">
+          <a class="mono" href="/files/{{ latest_question_video_run.output_path }}">{{ latest_question_video_run.output_path }}</a>
+          <button
+            class="btn"
+            type="button"
+            style="margin-left:8px;"
+            data-preview-type="video"
+            data-preview-src="/files/{{ latest_question_video_run.output_path }}"
+            onclick="openPreviewModal(this)"
+          >
+            拡大表示
+          </button>
+        </p>
         <video controls preload="metadata" style="width: 100%; max-height: 45vh; border-radius: 10px; border: 1px solid #e5e7eb; background: #000;">
-          <source src="/files/{{ latest_preview_run.output_path }}" type="video/mp4" />
+          <source src="/files/{{ latest_question_video_run.output_path }}" type="video/mp4" />
         </video>
-      {% else %}
+        <div class="sep"></div>
+      {% endif %}
+
+      {% if latest_full_video_run and latest_full_video_run.output_path %}
+        <div class="muted" style="margin:0 0 6px;">全体動画</div>
+        <p style="margin:0 0 10px;">
+          <a class="mono" href="/files/{{ latest_full_video_run.output_path }}">{{ latest_full_video_run.output_path }}</a>
+          <button
+            class="btn"
+            type="button"
+            style="margin-left:8px;"
+            data-preview-type="video"
+            data-preview-src="/files/{{ latest_full_video_run.output_path }}"
+            onclick="openPreviewModal(this)"
+          >
+            拡大表示
+          </button>
+        </p>
+        <video controls preload="metadata" style="width: 100%; max-height: 45vh; border-radius: 10px; border: 1px solid #e5e7eb; background: #000;">
+          <source src="/files/{{ latest_full_video_run.output_path }}" type="video/mp4" />
+        </video>
+      {% elif (not latest_question_video_run) %}
         <p class="muted" style="margin:0;">動画未生成</p>
+        {% if preview_status and preview_status.error %}
+          <div class="card" style="margin-top: 10px; border-color:#fecaca; background:#fff1f2;">
+            <div style="font-weight: 600; color:#b91c1c;">スライドプレビュー画像の生成に失敗しました</div>
+            <div class="mono" style="margin-top: 6px; white-space: pre-wrap; color:#7f1d1d;">{{ preview_status.error }}</div>
+          </div>
+        {% endif %}
         {% if first_scene_thumb_url %}
           <div style="margin-top: 10px;">
-            <a href="{{ first_scene_thumb_url }}" target="_blank" rel="noreferrer">
+            <button
+              type="button"
+              style="padding:0; border:0; background: transparent; cursor: zoom-in;"
+              data-preview-type="image"
+              data-preview-src="{{ first_scene_thumb_url }}"
+              onclick="openPreviewModal(this)"
+              aria-label="スライドプレビューを拡大表示"
+            >
               <img src="{{ first_scene_thumb_url }}" alt="slide preview" style="width: 180px; height: 120px; object-fit: cover; border-radius: 10px; border: 1px solid #e5e7eb; max-width: 100%;" />
-            </a>
+            </button>
             <div class="muted" style="margin-top: 6px; font-size: 12px;">代替表示: 1つ目のシーン</div>
           </div>
         {% endif %}
@@ -49,143 +97,88 @@
       <p class="muted" style="margin-bottom:0;">※ 初回はVOICEVOX/TeX/ffmpegで数十秒〜かかります。</p>
 
       <div class="sep"></div>
-      <h3 style="margin:0 0 8px;">自動質問生成（A: 画像→3問）</h3>
-      <p class="muted" style="margin-top:0;">PDFページ画像をOpenAI Responses APIへ直接渡して、難易度1/2/3の3問＋AI解答例＋「概要→出題→ヒント」用シーンを生成します（<span class="mono">script.json</span>は新しいrevisionに保存）。</p>
-      <form action="/sessions/{{ session_id }}/qa/autogen" method="post" style="margin: 0;">
-        <input type="hidden" name="rev" value="{{ rev }}" />
-        <div style="display:flex; gap: 10px; flex-wrap: wrap;">
-          <div style="flex: 1; min-width: 180px;">
-            <label>モデル</label>
-            <select name="model_mode">
-              <option value="debug" selected>debug（gpt-5-mini）</option>
-              <option value="main">main（OPENAI_MODEL_MAIN / OPENAI_MODEL）</option>
-            </select>
-          </div>
-          <div style="flex: 1; min-width: 120px;">
-            <label>最大ページ数</label>
-            <input type="number" name="max_pages" value="10" min="1" max="50" />
-          </div>
-          <div style="flex: 1; min-width: 120px;">
-            <label>DPI</label>
-            <input type="number" name="dpi" value="200" min="72" max="600" />
-          </div>
-          <div style="flex: 1; min-width: 160px;">
-            <label>timeout_s（任意）</label>
-            <input type="number" name="timeout_s" placeholder="未指定" step="0.1" min="0.1" />
-          </div>
-        </div>
-        <div style="display:flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 10px;">
-          <label style="margin: 0; font-weight: normal;">
-            <input type="checkbox" name="generate_answers" value="1" checked />
-            AI解答例を生成（overview含む）
-          </label>
-          <label style="margin: 0; font-weight: normal;">
-            <input type="checkbox" name="generate_video" value="1" checked />
-            概要→出題→ヒントのシーンを生成（新revision）
-          </label>
-          <label style="margin: 0; font-weight: normal;">
-            <input type="checkbox" name="auto_render_preview" value="1" checked />
-            生成後に動画プレビューも自動生成
-          </label>
-        </div>
-        <div style="display:flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px;">
-          <button class="btn primary" type="submit">自動生成（A）</button>
-          <span class="muted">※ `OPENAI_API_KEY` が必要です。</span>
-        </div>
-      </form>
+      {% include "_qa_autogen_panel.html" %}
 
-      {% if qa_autogen_obj and qa_autogen_obj.questions %}
-        <div style="margin-top: 12px;">
-          <div class="muted" style="margin-bottom: 6px;">直近の生成結果（このrevision）</div>
-          {% for q in qa_autogen_obj.questions %}
-            <div class="card" style="margin: 8px 0; padding: 10px;">
-              <div style="display:flex; gap: 8px; flex-wrap: wrap; align-items: baseline;">
-                <span class="mono">difficulty {{ q.difficulty }}</span>
-                <span class="mono">{{ q.expected_output }}</span>
-                <span class="mono">{{ q.id }}</span>
-              </div>
-              <div style="margin-top: 6px; white-space: pre-wrap;">{{ q.question }}</div>
-              <div class="muted" style="margin-top: 6px;">ヒント</div>
-              <ol style="margin: 6px 0 0 18px;">
-                {% for h in q.hints %}
-                  <li style="margin: 2px 0;">{{ h }}</li>
-                {% endfor %}
-              </ol>
-              <div class="muted" style="margin-top: 6px;">チェックリスト</div>
-              <ul style="margin: 6px 0 0 18px;">
-                {% for c in q.answer_checklist %}
-                  <li style="margin: 2px 0;">{{ c }}</li>
-                {% endfor %}
-              </ul>
-              <div class="muted" style="margin-top: 6px;">根拠</div>
-              <ul style="margin: 6px 0 0 18px;">
-                {% for ev in q.evidence %}
-                  <li style="margin: 2px 0;"><span class="mono">p{{ ev.page }}</span> <span class="mono">bbox={{ ev.bbox }}</span>{% if ev.kind %} <span class="mono">{{ ev.kind }}</span>{% endif %}{% if ev.note %} — {{ ev.note }}{% endif %}</li>
-                {% endfor %}
-              </ul>
-            </div>
-          {% endfor %}
-        </div>
-      {% elif qa_autogen_json %}
-        <div style="margin-top: 12px;">
-          <div class="muted" style="margin-bottom: 6px;">直近の生成結果（raw JSON）</div>
-          <textarea rows="10" readonly style="white-space: pre-wrap; background: #f9fafb;">{{ qa_autogen_json }}</textarea>
-        </div>
-      {% endif %}
-
-      {% if qa_answers_obj and qa_answers_obj.answers %}
-        <div style="margin-top: 12px;">
-          <div class="muted" style="margin-bottom: 6px;">AI解答例（このrevision）</div>
-          {% for a in qa_answers_obj.answers %}
-            <div class="card" style="margin: 8px 0; padding: 10px;">
-              <div style="display:flex; gap: 8px; flex-wrap: wrap; align-items: baseline;">
-                <div class="mono">qid={{ a.question_id }}</div>
-              </div>
-              <div style="margin-top: 6px; white-space: pre-wrap;">{{ a.answer }}</div>
-              {% if a.key_points %}
-                <div class="muted" style="margin-top: 8px;">要点</div>
-                <ul style="margin: 6px 0 0 18px;">
-                  {% for k in a.key_points %}
-                    <li style="margin: 2px 0;">{{ k }}</li>
-                  {% endfor %}
-                </ul>
-              {% endif %}
-            </div>
-          {% endfor %}
-        </div>
-      {% elif qa_answers_json %}
-        <div style="margin-top: 12px;">
-          <div class="muted" style="margin-bottom: 6px;">AI解答例（raw JSON）</div>
-          <textarea rows="10" readonly style="white-space: pre-wrap; background: #f9fafb;">{{ qa_answers_json }}</textarea>
-        </div>
-      {% endif %}
-
-      <div class="sep"></div>
-      <h3 style="margin:0 0 8px;">解答例作成（固定プレースホルダ）</h3>
-      <p class="muted" style="margin-top:0;">質問→AI解答（固定）→投稿者解答の順で、<span class="mono">考慮時間</span>と<span class="mono">閉め</span>の間に追加します（新しいrevision）。</p>
-      <form action="/sessions/{{ session_id }}/qa/add" method="post" style="margin: 0;">
-        <input type="hidden" name="rev" value="{{ rev }}" />
-        <label>質問</label>
-        <textarea name="question" rows="3" style="white-space: pre-wrap;">（質問のプレースホルダ）</textarea>
-        <div style="display:flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px;">
-          <label style="margin: 0; font-weight: normal;">
-            <input id="toggle-ai-answer" type="checkbox" />
-            AI解答（固定）を表示
-          </label>
-        </div>
-        <div id="ai-answer-box" style="display:none; margin-top: 8px;">
-          <label>AI解答（固定）</label>
-          <textarea rows="4" readonly style="white-space: pre-wrap; background: #f9fafb;">（AI解答のプレースホルダ）
+      {% if revisions %}
+        <div class="sep"></div>
+        <h3 style="margin:0 0 8px;">解答例作成（固定プレースホルダ）</h3>
+        <p class="muted" style="margin-top:0;">質問→AI解答（固定）→投稿者解答の順で、<span class="mono">考慮時間</span>と<span class="mono">閉め</span>の間に追加します（新しいrevision）。</p>
+        <form action="/sessions/{{ session_id }}/qa/add" method="post" style="margin: 0;">
+          <input type="hidden" name="rev" value="{{ rev }}" />
+          <label>質問</label>
+          <textarea name="question" rows="3" style="white-space: pre-wrap;">（質問のプレースホルダ）</textarea>
+          <div style="display:flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px;">
+            <label style="margin: 0; font-weight: normal;">
+              <input id="toggle-ai-answer" type="checkbox" />
+              AI解答（固定）を表示
+            </label>
+          </div>
+          <div id="ai-answer-box" style="display:none; margin-top: 8px;">
+            <label>AI解答（固定）</label>
+            <textarea rows="4" readonly style="white-space: pre-wrap; background: #f9fafb;">（AI解答のプレースホルダ）
 結論: ...
 理由: ...
 注意点: ...</textarea>
-        </div>
-        <label>投稿者解答例</label>
-        <textarea name="author_answer" rows="5" placeholder="ここに投稿者の模範解答を書きます" style="white-space: pre-wrap;"></textarea>
-        <div style="height:10px"></div>
-        <button class="btn primary" type="submit">シーンに追加（新revision）</button>
-      </form>
+          </div>
+          <label>投稿者解答例</label>
+          <textarea name="author_answer" rows="5" placeholder="ここに投稿者の模範解答を書きます" style="white-space: pre-wrap;"></textarea>
+          <div style="height:10px"></div>
+          <button class="btn primary" type="submit">シーンに追加（新revision）</button>
+        </form>
+      {% endif %}
       <script>
+        window.openPreviewModal = (el) => {
+          const modal = document.getElementById("preview-modal");
+          const frame = document.getElementById("preview-modal-frame");
+          if (!modal || !frame || !el) return;
+          const t = String(el.getAttribute("data-preview-type") || "");
+          const src = String(el.getAttribute("data-preview-src") || "");
+          if (!src) return;
+
+          frame.innerHTML = "";
+          if (t === "video") {
+            const v = document.createElement("video");
+            v.controls = true;
+            v.autoplay = true;
+            v.preload = "metadata";
+            v.style.width = "100%";
+            v.style.maxHeight = "80vh";
+            v.style.background = "#000";
+            const s = document.createElement("source");
+            s.src = src;
+            s.type = "video/mp4";
+            v.appendChild(s);
+            frame.appendChild(v);
+          } else {
+            const img = document.createElement("img");
+            img.src = src;
+            img.alt = "preview";
+            img.style.width = "100%";
+            img.style.maxHeight = "80vh";
+            img.style.objectFit = "contain";
+            frame.appendChild(img);
+          }
+          modal.style.display = "flex";
+        };
+        window.closePreviewModal = () => {
+          const modal = document.getElementById("preview-modal");
+          const frame = document.getElementById("preview-modal-frame");
+          if (!modal || !frame) return;
+          modal.style.display = "none";
+          frame.innerHTML = "";
+        };
+        window.addEventListener("keydown", (e) => {
+          if (e.key === "Escape") window.closePreviewModal();
+        });
+
+        const renderForm = document.querySelector("form[action='/sessions/{{ session_id }}/render?revision={{ rev }}']");
+        if (renderForm) {
+          renderForm.addEventListener("submit", () => {
+            const btn = renderForm.querySelector("button[type='submit']");
+            if (btn) btn.disabled = true;
+          });
+        }
+
         const toggleAi = document.getElementById("toggle-ai-answer");
         const aiBox = document.getElementById("ai-answer-box");
         if (toggleAi && aiBox) {
@@ -209,43 +202,125 @@
             }
           });
         }
+
+        const initQaAutogenPanel = () => {
+          const panel = document.getElementById("qa-panel");
+          const form = document.getElementById("qa-autogen-form");
+          const statusEl = document.getElementById("qa-autogen-status");
+          const submitBtn = document.getElementById("qa-autogen-submit");
+          if (!panel || !form || !statusEl || !submitBtn) {
+            return;
+          }
+          if (form.dataset.bound === "1") {
+            return;
+          }
+          form.dataset.bound = "1";
+          const sessionId = panel.getAttribute("data-session-id") || "";
+          form.addEventListener(
+            "submit",
+            async (e) => {
+              e.preventDefault();
+              statusEl.style.color = "";
+              statusEl.textContent = "生成中…（画面はそのままです）";
+              submitBtn.disabled = true;
+
+              try {
+                const url = new URL(form.action, window.location.origin);
+                url.searchParams.set("ajax", "1");
+                const res = await fetch(url.toString(), {
+                  method: "POST",
+                  body: new FormData(form),
+                  headers: {
+                    "X-Requested-With": "fetch",
+                    "Accept": "application/json",
+                  },
+                });
+                if (!res.ok) {
+                  let detail = "";
+                  try {
+                    const j = await res.json();
+                    detail =
+                      j && (j.detail || j.message) ? String(j.detail || j.message) : JSON.stringify(j);
+                  } catch {
+                    detail = await res.text();
+                  }
+                  statusEl.style.color = "#b91c1c";
+                  statusEl.textContent = `エラー: ${detail}`;
+                  return;
+                }
+                const j = await res.json();
+                const outRev = j && j.out_rev ? Number(j.out_rev) : null;
+                if (!outRev || !Number.isFinite(outRev)) {
+                  statusEl.style.color = "#b91c1c";
+                  statusEl.textContent = "エラー: out_rev が不正です。";
+                  return;
+                }
+                const redirectUrl =
+                  j && j.redirect_url
+                    ? String(j.redirect_url)
+                    : `/sessions/${encodeURIComponent(sessionId || "{{ session_id }}")}?rev=${encodeURIComponent(String(outRev))}`;
+                const answersError = j && j.answers_error ? String(j.answers_error) : "";
+                statusEl.textContent = answersError
+                  ? `質問生成は完了（revision ${outRev}）。解答生成は失敗: ${answersError}（最新revisionへ移動します…）`
+                  : `生成完了（revision ${outRev}）。最新revisionへ移動します…`;
+                window.location.assign(redirectUrl);
+              } catch (err) {
+                statusEl.style.color = "#b91c1c";
+                statusEl.textContent = `エラー: ${String(err)}`;
+              } finally {
+                submitBtn.disabled = false;
+              }
+            }
+          );
+        };
+        initQaAutogenPanel();
       </script>
 
-      <div class="sep"></div>
-      <h3 style="margin:0 0 8px;">最終生成物（直近）</h3>
-      {% if latest_run and (not latest_run.preview) and latest_run.output_path %}
-        <p style="margin:0;"><a class="mono" href="/files/{{ latest_run.output_path }}">{{ latest_run.output_path }}</a></p>
-      {% else %}
-        <p class="muted" style="margin:0;">なし</p>
-      {% endif %}
+      <div
+        id="preview-modal"
+        style="display:none; position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 1000; align-items: center; justify-content: center; padding: 18px;"
+        onclick="if (event.target === this) closePreviewModal()"
+        role="dialog"
+        aria-modal="true"
+      >
+        <div style="width: min(1100px, 96vw); background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.25);">
+          <div style="display:flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-bottom: 1px solid #e5e7eb;">
+            <div class="muted">プレビュー</div>
+            <button class="btn" type="button" onclick="closePreviewModal()">閉じる</button>
+          </div>
+          <div id="preview-modal-frame" style="padding: 12px;"></div>
+        </div>
+      </div>
 
-      <div class="sep"></div>
-      <h3 style="margin:0 0 8px;">削除（このセッションのみ）</h3>
-      <form action="/sessions/{{ session_id }}/previews/generate" method="post" style="margin: 0 0 10px;">
-        <input type="hidden" name="rev" value="{{ rev }}" />
-        <input type="hidden" name="return_to" value="/sessions/{{ session_id }}?rev={{ rev }}" />
-        <button class="btn" type="submit">スライドプレビュー再生成</button>
-      </form>
-      <form action="/sessions/{{ session_id }}/previews/purge" method="post" style="margin: 0 0 10px;">
-        <label style="font-weight: normal; margin-top: 6px;">
-          <input type="checkbox" name="confirm" value="yes" />
-          このrevisionのプレビュー削除（確認）
-        </label>
-        <input type="hidden" name="scope" value="rev" />
-        <input type="hidden" name="rev" value="{{ rev }}" />
-        <input type="hidden" name="return_to" value="/sessions/{{ session_id }}?rev={{ rev }}" />
-        <button class="btn" type="submit">削除</button>
-      </form>
-      <form action="/sessions/{{ session_id }}/previews/purge" method="post" style="margin: 0;">
-        <label style="font-weight: normal; margin-top: 6px;">
-          <input type="checkbox" name="confirm" value="yes" />
-          このセッションの全プレビュー画像を削除する（確認）
-        </label>
-        <input type="hidden" name="scope" value="all" />
-        <input type="hidden" name="rev" value="{{ rev }}" />
-        <input type="hidden" name="return_to" value="/sessions/{{ session_id }}?rev={{ rev }}" />
-        <button class="btn" type="submit">全プレビュー削除</button>
-      </form>
+      {% if revisions %}
+        <div class="sep"></div>
+        <h3 style="margin:0 0 8px;">削除（このセッションのみ）</h3>
+        <form action="/sessions/{{ session_id }}/previews/generate" method="post" style="margin: 0 0 10px;">
+          <input type="hidden" name="rev" value="{{ rev }}" />
+          <input type="hidden" name="return_to" value="/sessions/{{ session_id }}?rev={{ rev }}" />
+          <button class="btn" type="submit">スライドプレビュー再生成</button>
+        </form>
+        <form action="/sessions/{{ session_id }}/previews/purge" method="post" style="margin: 0 0 10px;">
+          <label style="font-weight: normal; margin-top: 6px;">
+            <input type="checkbox" name="confirm" value="yes" />
+            このrevisionのプレビュー削除（確認）
+          </label>
+          <input type="hidden" name="scope" value="rev" />
+          <input type="hidden" name="rev" value="{{ rev }}" />
+          <input type="hidden" name="return_to" value="/sessions/{{ session_id }}?rev={{ rev }}" />
+          <button class="btn" type="submit">削除</button>
+        </form>
+        <form action="/sessions/{{ session_id }}/previews/purge" method="post" style="margin: 0;">
+          <label style="font-weight: normal; margin-top: 6px;">
+            <input type="checkbox" name="confirm" value="yes" />
+            このセッションの全プレビュー画像を削除する（確認）
+          </label>
+          <input type="hidden" name="scope" value="all" />
+          <input type="hidden" name="rev" value="{{ rev }}" />
+          <input type="hidden" name="return_to" value="/sessions/{{ session_id }}?rev={{ rev }}" />
+          <button class="btn" type="submit">全プレビュー削除</button>
+        </form>
+      {% endif %}
     </div>
 
     <div class="card">
@@ -273,7 +348,13 @@
                   {% endif %}
                 </td>
                 <td style="padding:6px 4px; vertical-align: top;">
-                  <a class="mono" href="/files/{{ session_id }}/meta/runs/{{ r.run_id }}.log">{{ r.run_id }}.log</a>
+                  <button
+                    class="btn"
+                    type="button"
+                    onclick="openTextModal('/files/{{ session_id }}/meta/runs/{{ r.run_id }}.log', '{{ r.run_id }}.log')"
+                  >
+                    {{ r.run_id }}.log
+                  </button>
                 </td>
               </tr>
             {% endfor %}
@@ -285,7 +366,10 @@
 
       <div class="sep"></div>
       <h2 style="margin-top:0;">台本（revision {{ rev }}）</h2>
-      <p class="muted">レビュー用表示のみ（このページでは編集しません）。</p>
+      <p class="muted">
+        レビュー用表示のみ（このページでは編集しません）。
+        {% if not revisions %}まず「自動質問生成」を実行してください。{% endif %}
+      </p>
       <textarea class="mono" rows="16" readonly style="white-space: pre; font-size: 12px; background: #f9fafb;">{{ script_json }}</textarea>
     </div>
   </div>

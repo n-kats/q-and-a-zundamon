@@ -13,22 +13,23 @@ def test_get_tool_specs_has_expected_names() -> None:
 
 def test_dispatch_purge_cache_pdf(tmp_path: Path) -> None:
     cache_dir = tmp_path / "_cache"
-    uploads = cache_dir / "uploads"
-    uploads.mkdir(parents=True)
-    (uploads / "dummy.txt").write_text("x", encoding="utf-8")
+    downloads = cache_dir / "downloads"
+    downloads.mkdir(parents=True)
+    (downloads / "dummy.txt").write_text("x", encoding="utf-8")
 
     settings = Settings(
         sessions_dir=str(tmp_path / "_data" / "prod" / "storage"),
         cache_dir=str(cache_dir),
         assets_dir=str(tmp_path / "_data" / "assets"),
         assets_registry_path=str(tmp_path / "_data" / "assets" / "registry.json"),
+        costs_config_path="configs/inference_costs.json",
         voicevox_url="http://example.invalid",
         app_port=8000,
         app_host="127.0.0.1",
     )
     res = pdf_tools.dispatch_tool_call("purge_cache", {"mode": "pdf"}, settings=settings)
     assert res.ok
-    assert not uploads.exists()
+    assert not downloads.exists()
 
 
 def test_dispatch_purge_cache_all(tmp_path: Path) -> None:
@@ -41,6 +42,7 @@ def test_dispatch_purge_cache_all(tmp_path: Path) -> None:
         cache_dir=str(cache_dir),
         assets_dir=str(tmp_path / "_data" / "assets"),
         assets_registry_path=str(tmp_path / "_data" / "assets" / "registry.json"),
+        costs_config_path="configs/inference_costs.json",
         voicevox_url="http://example.invalid",
         app_port=8000,
         app_host="127.0.0.1",

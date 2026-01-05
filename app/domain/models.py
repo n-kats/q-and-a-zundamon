@@ -48,7 +48,7 @@ class Timing(BaseModel):
 
 Speaker = Literal["zundamon", "metan", "tsumugi"]
 
-SceneTag = Literal["導入", "概要", "考慮時間", "模範解答", "閉め"]
+SceneTag = Literal["導入", "概要", "出題", "考慮時間", "模範解答", "閉め"]
 
 
 class Scene(BaseModel):
@@ -58,6 +58,9 @@ class Scene(BaseModel):
     right_character: Speaker | None = None
     enabled: bool = True
     show_sidebar_card: bool = True
+    sidebar_card_mode: Literal["list", "current", "blank"] = "list"
+    sidebar_question_index: int | None = None
+    sidebar_question_short: str = ""
     sidebar_headline: str = ""
     speaker: Speaker
     dialogue: str

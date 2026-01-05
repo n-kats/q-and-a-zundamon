@@ -4,6 +4,7 @@ services:
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
     environment:
       HOME: /workspace/_cache/home
+      PYTHONDONTWRITEBYTECODE: "1"
     command: >
       bash -lc '
       mkdir -p "${SESSIONS_DIR:-/workspace/_data/prod/storage}" _cache _cache/home "${UV_CACHE_DIR:-/workspace/_cache/uv}";

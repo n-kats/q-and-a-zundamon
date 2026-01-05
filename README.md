@@ -106,3 +106,8 @@ uv pip list
 - `pdf2image`（Popplerの`pdftoppm/pdftocairo`を使用）
 - `ffmpeg`
 - TeXLive（LuaLaTeX/Beamer、TikZ、日本語）
+
+## ドキュメント / 作業リスト
+- 設計メモ・仕様: `docs/README.md`
+- 実装TODO: `_worklist/README.md`
+- 進捗（現状の成立範囲）: `_worklist/00-mvp-checklist.md`

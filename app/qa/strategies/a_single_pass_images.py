@@ -37,6 +37,7 @@ def run_a_single_pass_images(
         input=inp,
         timeout_s=controls.budget.timeout_s,
         model=QuestionSet,
+        operation="qa_questions",
     )
     validate_question_set(qs)
     return qs

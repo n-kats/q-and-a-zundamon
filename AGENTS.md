@@ -13,6 +13,12 @@
 
 生成物（コミットしない）: `_data/`, `_cache/`。
 
+## Worklist Policy
+- 新規機能/大きめの改善/実装計画を作成・追加する場合は、必ず `_worklist/` にTODOとして追記する（`docs/` に書く場合でも、対応する `_worklist/` の起票をセットにする）。
+
+## Spec Consistency Policy
+- 実装とドキュメントの内容が一致していない場合は、**どちらを正とするか必ず確認してから**修正する（独断で「実装が正」「ドキュメントが正」を決めない）。
+
 ## Build, Test, and Development Commands
 `.env`作成:
 ```bash

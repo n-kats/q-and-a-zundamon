@@ -32,5 +32,74 @@
   </head>
   <body>
     {% block content %}{% endblock %}
+
+    <div
+      id="text-modal"
+      style="display:none; position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 1100; align-items: center; justify-content: center; padding: 18px;"
+      onclick="if (event.target === this) window.closeTextModal()"
+      role="dialog"
+      aria-modal="true"
+    >
+      <div style="width: min(1200px, 96vw); background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.25);">
+        <div style="display:flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-bottom: 1px solid #e5e7eb;">
+          <div id="text-modal-title" class="muted">ログ</div>
+          <div style="display:flex; gap: 8px; align-items: center;">
+            <a id="text-modal-open" class="btn" href="#" target="_blank" rel="noreferrer" style="display:none;">別タブ</a>
+            <button class="btn" type="button" onclick="closeTextModal()">閉じる</button>
+          </div>
+        </div>
+        <div style="padding: 12px;">
+          <div id="text-modal-loading" class="muted" style="display:none;">読み込み中…</div>
+          <textarea
+            id="text-modal-body"
+            class="mono"
+            rows="22"
+            readonly
+            style="white-space: pre; background: #0b1020; color: #e5e7eb; border: 1px solid #111827;"
+          ></textarea>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      window.openTextModal = async (src, title) => {
+        const modal = document.getElementById("text-modal");
+        const body = document.getElementById("text-modal-body");
+        const loading = document.getElementById("text-modal-loading");
+        const titleEl = document.getElementById("text-modal-title");
+        const openLink = document.getElementById("text-modal-open");
+        if (!modal || !body || !loading || !titleEl || !openLink) return;
+        if (!src) return;
+
+        titleEl.textContent = title ? String(title) : "ログ";
+        body.value = "";
+        loading.style.display = "block";
+        openLink.style.display = "inline-block";
+        openLink.href = String(src);
+        modal.style.display = "flex";
+
+        try {
+          const resp = await fetch(String(src), { cache: "no-store" });
+          const txt = await resp.text();
+          body.value = txt;
+        } catch (e) {
+          body.value = `エラー: ${String(e)}`;
+        } finally {
+          loading.style.display = "none";
+        }
+      };
+      window.closeTextModal = () => {
+        const modal = document.getElementById("text-modal");
+        const body = document.getElementById("text-modal-body");
+        const loading = document.getElementById("text-modal-loading");
+        if (!modal || !body || !loading) return;
+        modal.style.display = "none";
+        body.value = "";
+        loading.style.display = "none";
+      };
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") window.closeTextModal();
+      });
+    </script>
   </body>
 </html>

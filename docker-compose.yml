@@ -13,6 +13,7 @@ services:
     user: "${APP_UID:-1000}:${APP_GID:-1000}"
     environment:
       HOME: /workspace/_cache/home
+      PYTHONDONTWRITEBYTECODE: "1"
     depends_on:
       - voicevox
     command: >
